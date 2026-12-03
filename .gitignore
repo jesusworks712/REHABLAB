@@ -1,0 +1,53 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Node
+node_modules/
+dist/
+
+# Environment
+.env
+*.env.local
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Docker
+postgres_data/
+
+# Logs
+*.log
+
+# Copias de seguridad de la base de datos
+backups/
+
+# Variantes de .env (se conserva la plantilla .env.example)
+.env.*
+!.env.example
+
+# Backups sueltos fuera de backups/
+rehablab_backup_*.sql
+*.dump
+
+# Configuracion local de Claude Code (permisos y datos de cada equipo)
+.claude/settings.local.json
+
+# Caches y artefactos de pruebas/compilacion
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+coverage/
+htmlcov/
+.coverage
+*.tsbuildinfo

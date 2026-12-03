@@ -1,0 +1,370 @@
+"""Kardex personal del bacteriólogo.
+
+Es el registro diario que cada bacteriólogo lleva de sus reactivos (antes en Excel):
+- ingreso: lo que recibe de la bodega para su sección.
+- salida: lo que usa.
+- devolucion: lo que devuelve a la bodega.
+Saldo = ingresos − salidas − devoluciones.
+
+NO mueve el inventario (las salidas reales son las FEFO del sistema): se compara con el sistema
+en `conciliacion_kardex` y la diferencia se muestra para revisión, sin ajustar nada
+automáticamente. Un registro errado no se borra: se anula con motivo.
+"""
+
+import calendar
+import uuid
+from collections import defaultdict
+from datetime import date
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.inventory import InventoryMovement
+from app.models.lab import BacteriologistSection, KardexEntry
+from app.models.lot import Lot
+from app.models.product import LabSection, MeasurementUnit, Product
+from app.models.user import User
+from app.schemas.lab import KardexEntryCreate
+from app.services.audit_service import nombre_usuario, registrar_auditoria
+from app.services.exceptions import BusinessRuleError, NotFoundError
+from app.services.period_service import nombre_periodo, validar_mes, verificar_periodo_abierto
+from app.utils.dates import ahora_utc, hoy_bogota, inicio_dia_sql
+
+SUPERVISORES = ("admin", "coordinador")
+TIPOS = {"ingreso": "un ingreso", "salida": "una salida", "devolucion": "una devolución"}
+
+
+def _num(v) -> float:
+    return float(v or 0)
+
+
+def _fmt(v: float) -> str:
+    return f"{v:,.2f}".rstrip("0").rstrip(".").replace(",", "_").replace(".", ",").replace("_", ".")
+
+
+async def secciones_de(db: AsyncSession, user_id: uuid.UUID) -> list[dict]:
+    rows = (await db.execute(
+        select(LabSection.id, LabSection.name, BacteriologistSection.is_primary)
+        .join(BacteriologistSection, BacteriologistSection.section_id == LabSection.id)
+        .where(BacteriologistSection.user_id == user_id)
+        .order_by(BacteriologistSection.is_primary.desc(), LabSection.name)
+    )).all()
+    return [{"id": r.id, "name": r.name, "is_primary": r.is_primary} for r in rows]
+
+
+async def _usuario_objetivo(db: AsyncSession, actor: User, user_id: uuid.UUID | None) -> User:
+    """El bacteriólogo solo opera sobre sí mismo; admin/coordinador sobre cualquier bacteriólogo."""
+    if user_id is None or user_id == actor.id:
+        return actor
+    if actor.role not in SUPERVISORES:
+        raise BusinessRuleError("Solo puedes ver y registrar tu propio Kardex")
+    target = await db.get(User, user_id)
+    if target is None:
+        raise NotFoundError("Usuario no encontrado")
+    return target
+
+
+async def productos_kardex(db: AsyncSession, actor: User, user_id: uuid.UUID | None = None) -> list[dict]:
+    """Reactivos que el bacteriólogo puede registrar: los activos de sus secciones asignadas.
+    Admin/coordinador sin bacteriólogo elegido ven todos."""
+    target = await _usuario_objetivo(db, actor, user_id)
+    query = (
+        select(Product.id, Product.name, Product.internal_code, Product.section_id, LabSection.name.label("section"),
+               MeasurementUnit.abbreviation.label("unit"))
+        .outerjoin(LabSection, LabSection.id == Product.section_id)
+        .outerjoin(MeasurementUnit, MeasurementUnit.id == Product.unit_id)
+        .where(Product.is_active.is_(True))
+        .order_by(Product.name)
+    )
+    if target.role == "bacteriologo":
+        secciones = [s["id"] for s in await secciones_de(db, target.id)]
+        if not secciones:
+            return []
+        query = query.where(Product.section_id.in_(secciones))
+    rows = (await db.execute(query)).mappings().all()
+    return [dict(r) for r in rows]
+
+
+async def lotes_producto(db: AsyncSession, product_id: int) -> list[dict]:
+    rows = (await db.execute(
+        select(Lot.id, Lot.lot_number, Lot.expiry_date, Lot.current_quantity)
+        .where(Lot.product_id == product_id, Lot.status.in_(("disponible", "cuarentena", "agotado")))
+        .order_by(Lot.expiry_date)
+    )).all()
+    return [{"id": r.id, "lot_number": r.lot_number, "expiry_date": r.expiry_date,
+             "current_quantity": _num(r.current_quantity)} for r in rows]
+
+
+async def registrar(db: AsyncSession, data: KardexEntryCreate, actor: User) -> dict:
+    target = await _usuario_objetivo(db, actor, data.user_id)
+    if target.role != "bacteriologo" and target.id != actor.id:
+        raise BusinessRuleError("Solo se registra Kardex a nombre de un bacteriólogo")
+    hoy = hoy_bogota()
+    if data.entry_date > hoy:
+        raise BusinessRuleError("La fecha del registro no puede ser futura")
+    await verificar_periodo_abierto(db, data.entry_date, "registrar en el Kardex")
+
+    product = await db.get(Product, data.product_id)
+    if product is None or not product.is_active:
+        raise NotFoundError("Producto no encontrado o inactivo")
+    if target.role == "bacteriologo":
+        secciones = [s["id"] for s in await secciones_de(db, target.id)]
+        if product.section_id not in secciones:
+            raise BusinessRuleError(f"«{product.name}» no pertenece a una sección asignada a {target.full_name}")
+    lot = None
+    if data.lot_id is not None:
+        lot = await db.get(Lot, data.lot_id)
+        if lot is None or lot.product_id != product.id:
+            raise BusinessRuleError("El lote no corresponde al producto")
+
+    if data.entry_type in ("salida", "devolucion"):
+        saldo = await _saldo(db, target.id, product.id, data.entry_date)
+        if data.quantity > saldo + 1e-9:
+            raise BusinessRuleError(
+                f"El saldo de «{product.name}» en el Kardex al {data.entry_date:%d/%m/%Y} es {_fmt(saldo)}: "
+                f"no se puede registrar {TIPOS[data.entry_type]} de {_fmt(data.quantity)}"
+            )
+
+    entry = KardexEntry(
+        user_id=target.id, product_id=product.id, lot_id=data.lot_id, entry_date=data.entry_date,
+        entry_type=data.entry_type, quantity=data.quantity, section_id=product.section_id,
+        notes=data.notes, created_by=actor.id,
+    )
+    db.add(entry)
+    await db.flush()
+    a_nombre = f" en el Kardex de {target.full_name}" if target.id != actor.id else " en su Kardex"
+    await registrar_auditoria(
+        db, user_id=actor.id, action="create", entity_type="kardex_entry", entity_id=entry.id,
+        new_values=data.model_dump(),
+        description=(f"{await nombre_usuario(db, actor.id)} registró {TIPOS[data.entry_type]} de {_fmt(data.quantity)} "
+                     f"de «{product.name}»{f' (lote {lot.lot_number})' if lot else ''}{a_nombre} "
+                     f"con fecha {data.entry_date:%d/%m/%Y}."),
+    )
+    return {"id": entry.id}
+
+
+async def _saldo(db: AsyncSession, user_id: uuid.UUID, product_id: int, hasta: date) -> float:
+    rows = (await db.execute(
+        select(KardexEntry.entry_type, func.sum(KardexEntry.quantity))
+        .where(KardexEntry.user_id == user_id, KardexEntry.product_id == product_id,
+               KardexEntry.entry_date <= hasta, KardexEntry.voided_at.is_(None))
+        .group_by(KardexEntry.entry_type)
+    )).all()
+    totales = {t: _num(q) for t, q in rows}
+    return totales.get("ingreso", 0) - totales.get("salida", 0) - totales.get("devolucion", 0)
+
+
+async def _verificar_saldos_sin(db: AsyncSession, entry: KardexEntry) -> None:
+    """Anular un ingreso resta su cantidad desde ese día: ningún día desde entonces puede quedar
+    con saldo negativo (las salidas y devoluciones posteriores se apoyaban en ese ingreso)."""
+    rows = (await db.execute(
+        select(KardexEntry.entry_date, KardexEntry.entry_type, func.sum(KardexEntry.quantity))
+        .where(KardexEntry.user_id == entry.user_id, KardexEntry.product_id == entry.product_id,
+               KardexEntry.voided_at.is_(None), KardexEntry.id != entry.id)
+        .group_by(KardexEntry.entry_date, KardexEntry.entry_type)
+        .order_by(KardexEntry.entry_date)
+    )).all()
+    por_dia: dict[date, float] = defaultdict(float)
+    for dia, tipo, q in rows:
+        por_dia[dia] += _num(q) if tipo == "ingreso" else -_num(q)
+    saldo = 0.0
+    for dia in sorted(por_dia):
+        saldo += por_dia[dia]
+        if dia >= entry.entry_date and saldo < -1e-9:
+            raise BusinessRuleError(
+                f"No se puede anular este ingreso porque el día {dia:%d/%m/%Y} quedaría con saldo negativo "
+                f"({_fmt(saldo)} unidades). Anula primero las salidas o devoluciones que dependen de él."
+            )
+
+
+async def anular(db: AsyncSession, entry_id: int, reason: str, actor: User) -> dict:
+    entry = await db.get(KardexEntry, entry_id)
+    if entry is None:
+        raise NotFoundError("Registro de Kardex no encontrado")
+    if entry.voided_at is not None:
+        raise BusinessRuleError("El registro ya está anulado")
+    if entry.user_id != actor.id and actor.role not in SUPERVISORES:
+        raise BusinessRuleError("Solo puedes anular registros de tu propio Kardex")
+    await verificar_periodo_abierto(db, entry.entry_date, "anular registros del Kardex")
+    if entry.entry_type == "ingreso":
+        await _verificar_saldos_sin(db, entry)
+    entry.voided_at, entry.voided_by, entry.void_reason = ahora_utc(), actor.id, reason.strip()
+    await db.flush()
+    product = await db.get(Product, entry.product_id)
+    await registrar_auditoria(
+        db, user_id=actor.id, action="void", entity_type="kardex_entry", entity_id=entry.id,
+        old_values={"anulado": False}, new_values={"anulado": True, "motivo": reason},
+        description=(f"{await nombre_usuario(db, actor.id)} anuló {TIPOS[entry.entry_type]} de {_fmt(_num(entry.quantity))} "
+                     f"de «{product.name}» del {entry.entry_date:%d/%m/%Y}. Motivo: {reason.strip()}"),
+    )
+    return {"id": entry.id}
+
+
+async def cuadricula_mensual(
+    db: AsyncSession, actor: User, year: int, month: int, user_id: uuid.UUID | None = None,
+    product_id: int | None = None,
+) -> dict:
+    """Formato del Excel real: una fila por reactivo, columnas por día (1–31) con ingresos y
+    salidas, saldo inicial y saldo final. Incluye la lista de registros del mes."""
+    validar_mes(year, month)
+    target = await _usuario_objetivo(db, actor, user_id)
+    dias = calendar.monthrange(year, month)[1]
+    inicio, fin = date(year, month, 1), date(year, month, dias)
+
+    base = [KardexEntry.user_id == target.id]
+    if product_id:
+        base.append(KardexEntry.product_id == product_id)
+    previos = (await db.execute(
+        select(KardexEntry.product_id, KardexEntry.entry_type, func.sum(KardexEntry.quantity))
+        .where(*base, KardexEntry.entry_date < inicio, KardexEntry.voided_at.is_(None))
+        .group_by(KardexEntry.product_id, KardexEntry.entry_type)
+    )).all()
+    entradas = (await db.execute(
+        select(KardexEntry).where(*base, KardexEntry.entry_date.between(inicio, fin))
+        .order_by(KardexEntry.entry_date, KardexEntry.id)
+    )).scalars().all()
+
+    saldo_ini: dict[int, float] = defaultdict(float)
+    for pid, tipo, q in previos:
+        saldo_ini[pid] += _num(q) if tipo == "ingreso" else -_num(q)
+    pids = set(saldo_ini) | {e.product_id for e in entradas}
+    info = {}
+    if pids:
+        info = {r.id: r for r in (await db.execute(
+            select(Product.id, Product.name, Product.internal_code, MeasurementUnit.abbreviation.label("unit"),
+                   LabSection.name.label("section"))
+            .outerjoin(MeasurementUnit, MeasurementUnit.id == Product.unit_id)
+            .outerjoin(LabSection, LabSection.id == Product.section_id)
+            .where(Product.id.in_(pids))
+        )).all()}
+    lot_nums = {}
+    lot_ids = {e.lot_id for e in entradas if e.lot_id}
+    if lot_ids:
+        lot_nums = dict((await db.execute(select(Lot.id, Lot.lot_number).where(Lot.id.in_(lot_ids)))).all())
+
+    filas: dict[int, dict] = {}
+    for pid in pids:
+        p = info[pid]
+        filas[pid] = {
+            "product_id": pid, "product_name": p.name, "internal_code": p.internal_code, "unit": p.unit,
+            "section": p.section, "opening_balance": round(saldo_ini.get(pid, 0), 4),
+            "days": {d: {"ingreso": 0.0, "salida": 0.0, "devolucion": 0.0} for d in range(1, dias + 1)},
+            "total_ingreso": 0.0, "total_salida": 0.0, "total_devolucion": 0.0,
+        }
+    registros = []
+    for e in entradas:
+        if e.voided_at is None:
+            f = filas[e.product_id]
+            f["days"][e.entry_date.day][e.entry_type] += _num(e.quantity)
+            f[f"total_{e.entry_type}"] += _num(e.quantity)
+        registros.append({
+            "id": e.id, "entry_date": e.entry_date, "entry_type": e.entry_type, "quantity": _num(e.quantity),
+            "product_id": e.product_id, "product_name": info[e.product_id].name, "lot_number": lot_nums.get(e.lot_id),
+            "notes": e.notes, "voided": e.voided_at is not None, "void_reason": e.void_reason,
+            "created_at": e.created_at,
+        })
+    for f in filas.values():
+        f["closing_balance"] = round(f["opening_balance"] + f["total_ingreso"] - f["total_salida"] - f["total_devolucion"], 4)
+        f["days"] = [{"day": d, **v} for d, v in f["days"].items()]
+
+    return {
+        "user": {"id": target.id, "full_name": target.full_name, "role": target.role},
+        "sections": await secciones_de(db, target.id),
+        "year": year, "month": month, "label": nombre_periodo(year, month).capitalize(), "days_in_month": dias,
+        "rows": sorted(filas.values(), key=lambda r: r["product_name"]),
+        "entries": registros,
+    }
+
+
+async def bacteriologos(db: AsyncSession) -> list[dict]:
+    users = (await db.execute(
+        select(User).where(User.role == "bacteriologo").order_by(User.full_name)
+    )).scalars().all()
+    out = []
+    for u in users:
+        out.append({"id": u.id, "full_name": u.full_name, "email": u.email, "is_active": u.is_active,
+                    "sections": await secciones_de(db, u.id)})
+    return out
+
+
+async def resumen_mensual(db: AsyncSession, actor: User, user_id: uuid.UUID, year: int, month: int) -> dict:
+    """Totales del mes por reactivo de un bacteriólogo (para la coordinadora)."""
+    grid = await cuadricula_mensual(db, actor, year, month, user_id)
+    return {
+        "user": grid["user"], "sections": grid["sections"], "label": grid["label"], "year": year, "month": month,
+        "rows": [{k: r[k] for k in ("product_id", "product_name", "unit", "section", "opening_balance",
+                                     "total_ingreso", "total_salida", "total_devolucion", "closing_balance")}
+                 for r in grid["rows"]],
+        "entries_count": len([e for e in grid["entries"] if not e["voided"]]),
+        "voided_count": len([e for e in grid["entries"] if e["voided"]]),
+    }
+
+
+async def conciliacion_kardex(db: AsyncSession, year: int, month: int) -> dict:
+    """Kardex de todos los bacteriólogos vs el sistema, por reactivo.
+
+    - Ingresos del Kardex (lo que los bacteriólogos dicen haber recibido) vs salidas del
+      inventario del sistema (lo que salió de bodega: salidas FEFO, manuales y por exámenes).
+    - Salidas del Kardex (lo usado) se muestran como referencia.
+    La diferencia se muestra para revisión; no se ajusta nada.
+    """
+    validar_mes(year, month)
+    dias = calendar.monthrange(year, month)[1]
+    inicio, fin = date(year, month, 1), date(year, month, dias)
+    kardex = (await db.execute(
+        select(KardexEntry.product_id, KardexEntry.user_id, KardexEntry.entry_type, func.sum(KardexEntry.quantity))
+        .where(KardexEntry.entry_date.between(inicio, fin), KardexEntry.voided_at.is_(None))
+        .group_by(KardexEntry.product_id, KardexEntry.user_id, KardexEntry.entry_type)
+    )).all()
+    sistema = dict((await db.execute(
+        select(Lot.product_id, func.sum(InventoryMovement.quantity))
+        .join(Lot, Lot.id == InventoryMovement.lot_id)
+        .where(InventoryMovement.movement_type == "salida",
+               InventoryMovement.created_at >= inicio_dia_sql(inicio),
+               InventoryMovement.created_at < inicio_dia_sql(date(year + (month == 12), month % 12 + 1, 1)))
+        .group_by(Lot.product_id)
+    )).all())
+
+    por_producto: dict[int, dict] = {}
+    nombres_u = dict((await db.execute(select(User.id, User.full_name).where(User.role == "bacteriologo"))).all())
+    for pid, uid, tipo, q in kardex:
+        row = por_producto.setdefault(pid, {"ingreso": 0.0, "salida": 0.0, "devolucion": 0.0, "by_user": defaultdict(lambda: {"ingreso": 0.0, "salida": 0.0, "devolucion": 0.0})})
+        row[tipo] += _num(q)
+        row["by_user"][uid][tipo] += _num(q)
+    pids = set(por_producto) | set(sistema)
+    info = {}
+    if pids:
+        info = {r.id: r for r in (await db.execute(
+            select(Product.id, Product.name, MeasurementUnit.abbreviation.label("unit"), LabSection.name.label("section"))
+            .outerjoin(MeasurementUnit, MeasurementUnit.id == Product.unit_id)
+            .outerjoin(LabSection, LabSection.id == Product.section_id)
+            .where(Product.id.in_(pids))
+        )).all()}
+    filas = []
+    for pid in pids:
+        k = por_producto.get(pid, {"ingreso": 0.0, "salida": 0.0, "devolucion": 0.0, "by_user": {}})
+        recibido = k["ingreso"] - k["devolucion"]
+        sis = _num(sistema.get(pid))
+        filas.append({
+            "product_id": pid, "product_name": info[pid].name, "unit": info[pid].unit, "section": info[pid].section,
+            "kardex_ingreso": round(k["ingreso"], 4), "kardex_devolucion": round(k["devolucion"], 4),
+            "kardex_salida": round(k["salida"], 4), "system_salidas": round(sis, 4),
+            "difference": round(recibido - sis, 4),
+            "status": "sin_kardex" if pid not in por_producto else ("coincide" if abs(recibido - sis) < 1e-6 else "diferencia"),
+            "by_user": [
+                {"user_id": uid, "full_name": nombres_u.get(uid, "—"), **{t: round(v, 4) for t, v in vals.items()}}
+                for uid, vals in k["by_user"].items()
+            ],
+        })
+    filas.sort(key=lambda r: (r["status"] != "diferencia", r["product_name"]))
+    return {
+        "year": year, "month": month, "label": nombre_periodo(year, month).capitalize(),
+        "rows": filas,
+        "summary": {
+            "products": len(filas),
+            "with_difference": sum(1 for r in filas if r["status"] == "diferencia"),
+            "without_kardex": sum(1 for r in filas if r["status"] == "sin_kardex"),
+        },
+        "note": "Recibido según Kardex (ingresos − devoluciones) frente a salidas de bodega registradas en el sistema. "
+                "Las diferencias se revisan; el sistema no ajusta inventario automáticamente.",
+    }

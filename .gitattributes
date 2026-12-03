@@ -1,0 +1,5 @@
+# Fin de linea: los .bat necesitan CRLF y los .sh LF en cualquier equipo
+* text=auto
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.sh text eol=lf

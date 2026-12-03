@@ -1,0 +1,135 @@
+import { ListChecks, Plus } from 'lucide-react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+
+import Badge from '@/components/ui/Badge';
+import DataTable from '@/components/ui/DataTable';
+import type { Column } from '@/components/ui/DataTable';
+import PageHeader from '@/components/ui/PageHeader';
+import SearchInput from '@/components/ui/SearchInput';
+import { useAuth } from '@/hooks/useAuth';
+import { useProcedures } from '@/hooks/useProcedures';
+import { formatCOP } from '@/lib/format';
+import { permissions } from '@/lib/permissions';
+import type { ProcedureListItem } from '@/types';
+
+const baseColumns: Column<ProcedureListItem>[] = [
+  {
+    key: 'cups',
+    header: 'Código CUPS',
+    sortValue: (p) => p.cups_code,
+    render: (p) => <span className="font-mono text-xs font-medium text-slate-900">{p.cups_code}</span>,
+  },
+  {
+    key: 'name',
+    header: 'Procedimiento',
+    sortValue: (p) => p.name,
+    render: (p) => (
+      <div className="min-w-[12rem]">
+        <p className="font-medium text-slate-900">{p.name}</p>
+        {p.estimated_minutes && <p className="text-xs text-slate-500">{p.estimated_minutes} min estimados</p>}
+      </div>
+    ),
+  },
+  { key: 'section', header: 'Sección', hideOnMobile: true, sortValue: (p) => p.section?.name ?? null, render: (p) => p.section?.name ?? '—' },
+  {
+    key: 'cost',
+    header: 'Costo estimado',
+    align: 'right',
+    sortValue: (p) => p.estimated_cost,
+    render: (p) => <span className="tabular-nums">{p.estimated_cost > 0 ? formatCOP(p.estimated_cost) : '—'}</span>,
+  },
+  {
+    key: 'items',
+    header: 'Insumos',
+    align: 'center',
+    sortValue: (p) => p.recipe_items,
+    render: (p) =>
+      p.recipe_items > 0 ? (
+        <span className="tabular-nums">{p.recipe_items}</span>
+      ) : (
+        <Badge tone="warning" icon>
+          Sin receta
+        </Badge>
+      ),
+  },
+];
+
+export default function ProcedureListPage() {
+  const navigate = useNavigate();
+  const { user } = useAuth();
+  const [params, setParams] = useSearchParams();
+  const search = params.get('q') ?? '';
+  const page = Number(params.get('pagina') ?? '1') || 1;
+
+  const canEdit = permissions.editCosting(user?.role);
+  const columns: Column<ProcedureListItem>[] = canEdit
+    ? [
+        ...baseColumns,
+        {
+          key: 'recipe',
+          header: '',
+          align: 'right',
+          render: (p) => (
+            <Link
+              to={`/procedimientos/${p.id}/receta`}
+              className="btn-ghost px-2 py-1 text-xs"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <ListChecks className="h-4 w-4" aria-hidden /> Receta
+            </Link>
+          ),
+        },
+      ]
+    : baseColumns;
+
+  const procedures = useProcedures({ search: search || undefined, page, per_page: 25 });
+
+  const update = (changes: Record<string, string | null>) => {
+    const next = new URLSearchParams(params);
+    for (const [key, value] of Object.entries(changes)) {
+      if (value) next.set(key, value);
+      else next.delete(key);
+    }
+    setParams(next, { replace: true });
+  };
+
+  return (
+    <>
+      <PageHeader
+        title="Procedimientos"
+        description="Exámenes CUPS con su receta de insumos y costo estimado por examen"
+        actions={
+          permissions.editCosting(user?.role) && (
+            <Link to="/procedimientos/nuevo" className="btn-primary">
+              <Plus className="h-4 w-4" aria-hidden /> Nuevo procedimiento
+            </Link>
+          )
+        }
+      />
+      <DataTable
+        data={procedures.data?.data}
+        columns={columns}
+        rowKey={(p) => p.id}
+        loading={procedures.isFetching}
+        onRowClick={(p) => navigate(`/procedimientos/${p.id}`)}
+        emptyMessage={search ? 'Ningún procedimiento coincide con la búsqueda' : 'Aún no hay procedimientos registrados'}
+        pagination={{
+          page,
+          pages: procedures.data?.pages ?? 1,
+          total: procedures.data?.total ?? 0,
+          onPageChange: (p) => update({ pagina: p > 1 ? String(p) : null }),
+        }}
+        toolbar={
+          <div className="sm:w-80">
+            <SearchInput
+              value={search}
+              onChange={(v) => update({ q: v || null, pagina: null })}
+              placeholder="Buscar por código CUPS o nombre…"
+              label="Buscar procedimientos"
+            />
+          </div>
+        }
+      />
+    </>
+  );
+}
