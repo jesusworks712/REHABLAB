@@ -26,6 +26,10 @@ import type {
   KardexRecon,
   Parameter,
   Period,
+  PhysicalCount,
+  PhysicalCountItemInput,
+  PhysicalCountListItem,
+  PhysicalCountStatus,
   ProductionImportResult,
   ProductionImportRow,
   ProductionPreview,
@@ -61,6 +65,9 @@ export const kardexService = {
   create: (data: KardexEntryInput) => api.post<{ id: number }>('/kardex/entry', data),
   void: (id: number, reason: string) => api.post(`/kardex/entries/${id}/void`, { reason }),
   bacteriologists: () => api.get<Bacteriologist[]>('/kardex/bacteriologists'),
+  /** Excel con el formato del laboratorio (AD-LAB-FOK-01) */
+  exportExcel: (params: { year: number; month: number; user_id?: string }) =>
+    downloadFile('/kardex/export', params, `kardex_${params.year}-${String(params.month).padStart(2, '0')}.xlsx`),
   reconciliation: (year: number, month: number) => api.get<KardexRecon>(`/kardex/reconciliation/${month}/${year}`),
 };
 
@@ -90,6 +97,17 @@ export const reconciliationService = {
   generate: (year: number, month: number) => api.post<Reconciliation>(`/reconciliation/generate/${year}/${month}`),
   justify: (id: number, category: JustificationCategory, justification: string) =>
     api.put<ReconRow>(`/reconciliation/${id}/justify`, { category, justification }),
+};
+
+export const physicalCountService = {
+  list: (params: { warehouse_id?: number; status?: PhysicalCountStatus } = {}) =>
+    api.get<PhysicalCountListItem[]>('/physical-counts/', { params }),
+  get: (id: number) => api.get<PhysicalCount>(`/physical-counts/${id}`),
+  open: (data: { warehouse_id: number; performed_date?: string; notes?: string | null }) =>
+    api.post<PhysicalCount>('/physical-counts/', data),
+  save: (id: number, items: PhysicalCountItemInput[]) => api.put<PhysicalCount>(`/physical-counts/${id}/items`, { items }),
+  finish: (id: number) => api.post<PhysicalCount>(`/physical-counts/${id}/finish`),
+  adjust: (itemId: number, reason: string) => api.post<PhysicalCount>(`/physical-counts/items/${itemId}/adjust`, { reason }),
 };
 
 export const transferService = {

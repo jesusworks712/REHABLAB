@@ -77,6 +77,10 @@ interface Row {
   quantity: string;
   lot_number: string;
   expiry_date: string;
+  /** '' = la bodega de la recepción */
+  warehouse: string;
+  /** temperatura de llegada (°C) */
+  temperature: string;
 }
 
 interface ReceiveModalProps {
@@ -105,7 +109,7 @@ export function ReceiveModal({ open, order, busy, onClose, onConfirm }: ReceiveM
 
   useEffect(() => {
     if (open) {
-      setRows(pending.map((i) => ({ item_id: i.id, quantity: String(i.pending), lot_number: '', expiry_date: '' })));
+      setRows(pending.map((i) => ({ item_id: i.id, quantity: String(i.pending), lot_number: '', expiry_date: '', warehouse: '', temperature: '' })));
       setInvoice('');
       setErrors({});
       setHasIncident('');
@@ -141,7 +145,16 @@ export function ReceiveModal({ open, order, busy, onClose, onConfirm }: ReceiveM
       if (!r.lot_number.trim()) errs[`lot_number${r.item_id}`] = 'Número de lote';
       if (!r.expiry_date) errs[`expiry_date${r.item_id}`] = 'Vencimiento';
       else if (r.expiry_date <= today) errs[`expiry_date${r.item_id}`] = 'Ya vencido';
-      lines.push({ item_id: r.item_id, quantity: q, lot_number: r.lot_number.trim(), expiry_date: r.expiry_date });
+      const t = r.temperature.trim() ? parseDecimal(r.temperature) : null;
+      if (t !== null && (Number.isNaN(t) || t < -90 || t > 60)) errs[`temperature${r.item_id}`] = 'Entre −90 y 60 °C';
+      lines.push({
+        item_id: r.item_id,
+        quantity: q,
+        lot_number: r.lot_number.trim(),
+        expiry_date: r.expiry_date,
+        warehouse_id: r.warehouse ? Number(r.warehouse) : null,
+        arrival_temperature: t,
+      });
     }
     if (!warehouse) errs.warehouse = 'Elige la bodega';
     if (lines.length === 0) errs.general = 'Indica la cantidad recibida de al menos un producto';
@@ -187,7 +200,8 @@ export function ReceiveModal({ open, order, busy, onClose, onConfirm }: ReceiveM
       <form id="receive-form" onSubmit={submit} noValidate className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
           <SelectField
-            label="Bodega"
+            label="Bodega o nevera"
+            hint="Por defecto para todas las líneas; un refrigerado puede ir directo a su nevera"
             required
             value={warehouse}
             onChange={setWarehouse}
@@ -224,6 +238,21 @@ export function ReceiveModal({ open, order, busy, onClose, onConfirm }: ReceiveM
                     value={r.expiry_date}
                     onChange={(v) => set(item.id, 'expiry_date', v)}
                     error={errors[`expiry_date${item.id}`]}
+                  />
+                  <SelectField
+                    label="Guardar en"
+                    value={r.warehouse}
+                    onChange={(v) => set(item.id, 'warehouse', v)}
+                    placeholder={`La de arriba (${warehouses.data?.find((w) => String(w.id) === warehouse)?.name ?? '—'})`}
+                    options={(warehouses.data ?? []).map((w) => ({ value: w.id, label: w.name }))}
+                  />
+                  <FormField
+                    label="Temperatura de llegada (°C)"
+                    inputMode="decimal"
+                    value={r.temperature}
+                    onChange={(v) => set(item.id, 'temperature', v)}
+                    error={errors[`temperature${item.id}`]}
+                    hint="Refrigerados: termómetro 6 minutos"
                   />
                 </div>
               </li>

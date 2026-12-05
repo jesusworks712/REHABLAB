@@ -30,17 +30,48 @@
 @layer base {
   html {
     -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
   }
   body {
-    @apply bg-canvas text-ink;
+    @apply bg-canvas font-sans text-ink;
+    /* Cifras de igual ancho en todo el sistema: las columnas de números quedan alineadas */
+    font-variant-numeric: tabular-nums;
+  }
+  button,
+  a,
+  [role='button'] {
+    touch-action: manipulation;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
   }
 
-  /* Tablas: mismo estilo en todas las páginas (las clases de cada tabla pueden afinarlo) */
+  /* Superficies del navegador con la paleta (selección, campos, barras de desplazamiento) */
+  ::selection {
+    background-color: rgb(51 141 252 / 0.22);
+    color: #1a1a2e;
+  }
+  input,
+  textarea {
+    caret-color: #338dfc;
+  }
+  input[type='checkbox'],
+  input[type='radio'] {
+    accent-color: #1a7ae8;
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #c7ccd4 transparent;
+  }
+
+  /* Tablas: mismo estilo en todas las páginas. Encabezados en minúscula inicial (sin MAYÚSCULAS espaciadas) */
   thead {
     @apply bg-slate-50;
   }
   thead th {
-    @apply text-muted;
+    @apply font-semibold normal-case tracking-normal text-slate-600;
   }
   tbody tr {
     @apply transition-colors duration-150;
@@ -51,6 +82,18 @@
   @media print {
     tbody tr:hover {
       background-color: transparent;
+    }
+  }
+
+  /* Si Windows tiene activado "Mostrar animaciones" = desactivado, nada se mueve */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
     }
   }
 }
@@ -67,8 +110,11 @@
   .input-error {
     @apply border-danger-500 focus:border-danger-500 focus:ring-red-200;
   }
+  /* Al presionar el botón se "hunde" un poco (respuesta inmediata al clic) */
   .btn {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors duration-150
+    @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium
+      transition-[color,background-color,border-color,box-shadow,transform] duration-150 ease-out
+      active:scale-[0.97] disabled:active:scale-100
       focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-60;
   }
   .btn-primary {
@@ -85,7 +131,8 @@
   }
   /* Botón solo ícono (acciones de tabla): el texto va en title/aria-label */
   .btn-icon {
-    @apply inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted transition-colors duration-150
+    @apply inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted
+      transition-[color,background-color,transform] duration-150 ease-out active:scale-[0.92]
       hover:bg-slate-100 hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50
       disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent;
   }
@@ -98,5 +145,17 @@
   /* Título de sección dentro de una tarjeta, con separador */
   .card-title {
     @apply flex items-center gap-2 border-b border-slate-100 px-6 py-4 text-lg font-semibold text-ink;
+  }
+  /* Bloque de esqueleto mientras carga (barrido suave; quieto si se reduce el movimiento) */
+  .skeleton {
+    @apply animate-shimmer rounded-md;
+    background-image: linear-gradient(90deg, #eceef2 0%, #e2e5ea 40%, #eceef2 80%);
+    background-size: 200% 100%;
+  }
+  /* Enlace "Saltar al contenido": invisible hasta que se llega con Tab */
+  .skip-link {
+    @apply sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-3 focus:z-[60] focus:rounded-lg focus:bg-white
+      focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-ink focus:shadow-card-hover focus:outline-none
+      focus:ring-2 focus:ring-accent;
   }
 }

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import clsx from 'clsx';
-import { AlertTriangle, ArrowLeft, History, Loader2, MinusCircle, Pencil, PackagePlus, Snowflake, Trash2 } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, History, MinusCircle, Pencil, PackagePlus, Snowflake, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 
@@ -23,23 +23,25 @@ import type { ExpiryLevel } from '@/lib/format';
 import { MovementTypeBadge, signedQuantity } from '@/lib/movements';
 import { canAuditCategory, permissions } from '@/lib/permissions';
 import type { KardexEntry, Lot, ProductDetail, ProductRecipeUsage } from '@/types';
+import { PageSkeleton } from '@/components/ui/Skeleton';
 
 type Tab = 'lotes' | 'kardex' | 'recetas';
 
 function InfoItem({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div>
-      <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</dt>
+      <dt className="text-xs font-medium text-slate-600">{label}</dt>
       <dd className="mt-1 text-sm text-slate-800">{children}</dd>
     </div>
   );
 }
 
-const levelBorder: Record<ExpiryLevel, string> = {
-  ok: 'border-l-green-500',
-  warning: 'border-l-amber-400',
-  critical: 'border-l-red-500',
-  expired: 'border-l-red-800',
+// Borde completo y fondo tenue del color del semáforo (no una barra de color en un solo lado)
+const levelSurface: Record<ExpiryLevel, string> = {
+  ok: 'border-success-500/30 bg-success-50/60',
+  warning: 'border-warning-500/40 bg-warning-50/70',
+  critical: 'border-danger-500/30 bg-danger-50/70',
+  expired: 'border-red-800/40 bg-red-50',
 };
 
 /** Vencimiento de los LOTES físicos (pérdida económica). El INVIMA se muestra aparte. */
@@ -50,7 +52,7 @@ function LotExpiryStatus({ product }: { product: ProductDetail }) {
   return (
     <section
       aria-labelledby="estado-producto"
-      className={clsx('card border-l-4 p-5 lg:col-span-3', level ? levelBorder[level] : 'border-l-slate-200')}
+      className={clsx('rounded-xl border p-5 shadow-card lg:col-span-3', level ? levelSurface[level] : 'border-line bg-white')}
     >
       <h2 id="estado-producto" className="text-base font-semibold text-slate-900">
         Estado del producto
@@ -235,7 +237,7 @@ function LotsTab({ product }: { product: ProductDetail }) {
           <label className="flex items-center gap-2 text-sm text-slate-700">
             <input
               type="checkbox"
-              className="h-4 w-4 rounded border-slate-300 text-primary-600 focus:ring-primary-500"
+              className="h-4 w-4 rounded border-slate-300 text-primary-600 focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-1"
               checked={includeAll}
               onChange={(e) => setIncludeAll(e.target.checked)}
             />
@@ -340,9 +342,7 @@ export default function ProductDetailPage() {
 
   if (product.isLoading) {
     return (
-      <div className="flex items-center justify-center py-20 text-slate-500">
-        <Loader2 className="mr-2 h-5 w-5 animate-spin text-primary-500" aria-hidden /> Cargando producto…
-      </div>
+      <PageSkeleton label="Cargando producto…" />
     );
   }
   if (product.isError || !product.data) {

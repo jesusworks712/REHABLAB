@@ -31,3 +31,9 @@ class BusinessRuleError(ServiceError):
     """La operación viola una regla de negocio (stock insuficiente, fechas...)."""
 
     status_code = 422
+
+
+class PermissionDeniedError(ServiceError):
+    """El rol o el usuario no puede hacer esto con este registro (además del control por rol del endpoint)."""
+
+    status_code = 403

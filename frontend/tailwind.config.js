@@ -93,17 +93,23 @@ export default {
         sidebar: '260px',
         rail: '72px',
       },
-      // Encabezados de tabla: espaciado amplio en todas las páginas (tracking-wide = tracking-wider)
-      letterSpacing: {
-        wide: '0.05em',
+      // IBM Plex Sans empaquetada en el proyecto (@fontsource, funciona sin internet)
+      fontFamily: {
+        sans: ['"IBM Plex Sans"', 'Segoe UI', 'system-ui', 'sans-serif'],
+      },
+      // Curva de salida marcada: responde al instante y frena suave (menús, modales, botones)
+      transitionTimingFunction: {
+        out: 'cubic-bezier(0.23, 1, 0.32, 1)',
       },
       keyframes: {
         'fade-in': { from: { opacity: '0' }, to: { opacity: '1' } },
-        'slide-up': { from: { opacity: '0', transform: 'translateY(12px)' }, to: { opacity: '1', transform: 'translateY(0)' } },
+        'slide-up': { from: { opacity: '0', transform: 'translateY(8px) scale(0.98)' }, to: { opacity: '1', transform: 'none' } },
+        shimmer: { from: { backgroundPosition: '200% 0' }, to: { backgroundPosition: '-200% 0' } },
       },
       animation: {
-        'fade-in': 'fade-in 200ms ease-out',
-        'slide-up': 'slide-up 200ms ease-out',
+        'fade-in': 'fade-in 180ms cubic-bezier(0.23, 1, 0.32, 1)',
+        'slide-up': 'slide-up 220ms cubic-bezier(0.23, 1, 0.32, 1)',
+        shimmer: 'shimmer 1.6s linear infinite',
       },
     },
   },

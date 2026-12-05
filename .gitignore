@@ -51,3 +51,19 @@ coverage/
 htmlcov/
 .coverage
 *.tsbuildinfo
+
+# Skills de terceros (se reinstalan con "npx skills add ..."; taste-skill pesa ~39 MB)
+.claude/skills/ui-ux-pro-max/
+.claude/skills/frontend-design/
+.claude/skills/impeccable/
+.claude/skills/design-taste-frontend/
+.claude/skills/emil-design-eng/
+.claude/skills/web-design-guidelines/
+.claude/skills/frontend-ui-engineering/
+
+# Credenciales de prueba locales (nunca subir)
+docs/credenciales_pruebas_dev.md
+
+# Archivos reales del laboratorio (precios, facturas, proveedores): nunca subir
+datos_referencia/
+docs/credenciales_usuarios_lab.md

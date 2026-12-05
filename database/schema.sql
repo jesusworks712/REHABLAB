@@ -572,15 +572,20 @@ CREATE INDEX idx_alerts_contract ON alerts(contract_id) WHERE contract_id IS NOT
 
 CREATE TABLE physical_inventories (
     id SERIAL PRIMARY KEY,
-    name VARCHAR(200) NOT NULL,                -- 'Inventario mensual diciembre 2026'
-    warehouse_id INTEGER REFERENCES warehouses(id),
+    name VARCHAR(200) NOT NULL,                -- 'Conteo Bodega Principal 31/12/2026'
+    warehouse_id INTEGER NOT NULL REFERENCES warehouses(id),
     performed_date DATE NOT NULL DEFAULT CURRENT_DATE,
     performed_by UUID REFERENCES users(id),
-    status VARCHAR(20) DEFAULT 'en_proceso',   -- en_proceso, finalizado, conciliado
+    status VARCHAR(20) NOT NULL DEFAULT 'en_proceso',   -- en_proceso, finalizado
     notes TEXT,
+    closed_at TIMESTAMPTZ,
+    closed_by UUID REFERENCES users(id),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT chk_phys_inv_status CHECK (status IN ('en_proceso', 'finalizado'))
 );
+-- Un solo conteo en proceso por bodega
+CREATE UNIQUE INDEX uq_phys_inv_abierto ON physical_inventories(warehouse_id) WHERE status = 'en_proceso';
 
 CREATE TABLE physical_inventory_items (
     id BIGSERIAL PRIMARY KEY,
@@ -588,16 +593,20 @@ CREATE TABLE physical_inventory_items (
     product_id INTEGER NOT NULL REFERENCES products(id),
     lot_id INTEGER REFERENCES lots(id),
 
-    system_quantity NUMERIC(12,4) NOT NULL,     -- Lo que dice el sistema
-    counted_quantity NUMERIC(12,4) NOT NULL,    -- Lo que contaron físicamente
+    system_quantity NUMERIC(12,4) NOT NULL,     -- Lo que dice el sistema al abrir el conteo
+    counted_quantity NUMERIC(12,4),             -- Lo que contaron físicamente (NULL = sin contar)
     difference NUMERIC(12,4) GENERATED ALWAYS AS (counted_quantity - system_quantity) STORED,
+    unit_cost NUMERIC(14,4),                    -- Costo unitario del lote al abrir el conteo
 
     adjustment_applied BOOLEAN DEFAULT false,
-    notes TEXT,
+    adjusted_at TIMESTAMPTZ,
+    adjusted_by UUID REFERENCES users(id),
+    notes TEXT,                                 -- Justificación de la diferencia
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE INDEX idx_phys_inv_items_inventory ON physical_inventory_items(physical_inventory_id);
+CREATE UNIQUE INDEX uq_phys_inv_item_lot ON physical_inventory_items(physical_inventory_id, lot_id);
 
 -- ============================================================
 -- TABLA: Log de auditoría
@@ -616,9 +625,15 @@ CREATE TABLE audit_log (
     new_values JSONB,                          -- Valores nuevos
     ip_address INET,
     user_agent TEXT,
+    -- Mapa de actividad (013): solo las interacciones entre personas o roles
+    target_user_id UUID REFERENCES users(id),  -- a quién iba dirigida
+    target_role user_role,                     -- o a qué rol (p. ej. un pedido a coordinación)
+    section_id INTEGER REFERENCES lab_sections(id),
+    event_type VARCHAR(30),                    -- solicitud, aprobacion, devolucion, recepcion, entrega, incidente, resolucion
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE INDEX idx_audit_flow ON audit_log (created_at, event_type) WHERE event_type IS NOT NULL;
 CREATE INDEX idx_audit_user ON audit_log(user_id);
 CREATE INDEX idx_audit_entity ON audit_log(entity_type, entity_id);
 CREATE INDEX idx_audit_action ON audit_log(action);
@@ -1421,3 +1436,243 @@ FROM incident_types it, (VALUES
 WHERE si.incident_type = m.old_type AND it.code = m.code AND si.incident_type_id IS NULL;
 
 COMMIT;
+
+
+-- ============================================================================
+-- Migración 009 (fusionada): importación de estadísticas de Enterprise
+-- ============================================================================
+ALTER TYPE user_role ADD VALUE IF NOT EXISTS 'estadistica';
+
+BEGIN;
+
+-- Áreas de Enterprise: el texto exacto del informe ("QUIM QUIMICA") enlaza con la sección
+ALTER TABLE lab_sections ADD COLUMN IF NOT EXISTS enterprise_name VARCHAR(200);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_lab_sections_enterprise_name
+    ON lab_sections (UPPER(enterprise_name)) WHERE enterprise_name IS NOT NULL;
+
+-- Procedimientos creados solos al importar un CUPS desconocido: quedan por revisar
+ALTER TABLE procedures ADD COLUMN IF NOT EXISTS needs_review BOOLEAN NOT NULL DEFAULT FALSE;
+
+-- Importaciones: origen y resumen del informe de Enterprise
+ALTER TABLE production_imports
+    ADD COLUMN IF NOT EXISTS source VARCHAR(20) NOT NULL DEFAULT 'cubo',
+    ADD COLUMN IF NOT EXISTS enterprise_format VARCHAR(20),
+    ADD COLUMN IF NOT EXISTS enterprise_user VARCHAR(100),
+    ADD COLUMN IF NOT EXISTS start_date DATE,
+    ADD COLUMN IF NOT EXISTS end_date DATE,
+    ADD COLUMN IF NOT EXISTS total_tests INTEGER,
+    ADD COLUMN IF NOT EXISTS total_orders INTEGER,
+    ADD COLUMN IF NOT EXISTS total_patient_price NUMERIC(15, 2),
+    ADD COLUMN IF NOT EXISTS sheets JSONB;
+
+DO $$ BEGIN
+    ALTER TABLE production_imports ADD CONSTRAINT ck_production_imports_source
+        CHECK (source IN ('cubo', 'enterprise'));
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN
+    ALTER TABLE production_imports ADD CONSTRAINT ck_production_imports_enterprise_format
+        CHECK (enterprise_format IS NULL OR enterprise_format IN ('POR_AREA', 'POR_LABORATORIO', 'PLANO'));
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+-- Registros: órdenes y "precio paciente" de Enterprise (lo que pagaron los pacientes
+-- directamente; NO es la tarifa del contrato, por eso no va en unit_price)
+ALTER TABLE production_records
+    ADD COLUMN IF NOT EXISTS orders INTEGER,
+    ADD COLUMN IF NOT EXISTS patient_price NUMERIC(15, 2);
+
+-- Las 18 áreas de Enterprise. Se enlazan con la sección existente por código o nombre;
+-- si no hay ninguna, se crea. Áreas que aparezcan después (p. ej. "mic MYCOBACTERIAS")
+-- las crea la importación.
+DO $$
+DECLARE
+    a RECORD;
+    sid INTEGER;
+BEGIN
+    FOR a IN SELECT * FROM (VALUES
+        ('QUIM QUIMICA',                        'QUI', 'Química Clínica'),
+        ('HEMATO HEMATOLOGIA',                  'HEM', 'Hematología'),
+        ('COAG COAGULACION',                    'COA', 'Coagulación'),
+        ('MICROS MICROSCOPIA',                  'MCS', 'Microscopía'),
+        ('MICRO MICROBIOLOGIA',                 'MIC', 'Microbiología'),
+        ('INMUNO INMUNOLOGIA',                  'INM', 'Inmunología'),
+        ('COPRO COPROANALISIS',                 'COP', 'Coproanálisis'),
+        ('URO UROANALISIS',                     'URO', 'Uroanálisis'),
+        ('GAS GASES',                           'GAS', 'Gases Arteriales'),
+        ('TUMORAL MARCADORES TUMORALES',        'MAR', 'Marcadores Tumorales'),
+        ('Q URI QUIMICA ORINAS',                'QOR', 'Química de Orinas'),
+        ('PBA ESP PRUEBAS ESPECIALES',          'PES', 'Pruebas Especiales'),
+        ('P RAP PRUEBAS RAPIDAS',               'PRA', 'Pruebas Rápidas'),
+        ('BK BACILOSCOPIAS',                    'BK',  'Baciloscopias'),
+        ('BIOQ BIOQUIMICA',                     'BIO', 'Bioquímica'),
+        ('HELICO HELICOBACTER PILORY ANTIGENO', 'HEL', 'Helicobacter Pylori'),
+        ('PAPILOMA VIRUS DEL PAPILOMA',         'VPH', 'Virus del Papiloma'),
+        ('QUIMIRE QUIMICA REMISION',            'QRE', 'Química Remisión')
+    ) AS t(enterprise_name, code, name) LOOP
+        IF EXISTS (SELECT 1 FROM lab_sections WHERE UPPER(enterprise_name) = UPPER(a.enterprise_name)) THEN
+            CONTINUE;
+        END IF;
+        SELECT id INTO sid FROM lab_sections
+         WHERE enterprise_name IS NULL AND (code = a.code OR LOWER(name) = LOWER(a.name))
+         ORDER BY (code = a.code) DESC LIMIT 1;
+        IF sid IS NOT NULL THEN
+            UPDATE lab_sections SET enterprise_name = a.enterprise_name WHERE id = sid;
+        ELSE
+            INSERT INTO lab_sections (name, code, enterprise_name)
+            VALUES (a.name,
+                    CASE WHEN EXISTS (SELECT 1 FROM lab_sections WHERE code = a.code) THEN NULL ELSE a.code END,
+                    a.enterprise_name);
+        END IF;
+    END LOOP;
+END $$;
+
+COMMIT;
+
+
+-- ============================================================================
+-- Migración 010 (fusionada): anulación de importaciones y controles por examen
+-- ============================================================================
+BEGIN;
+
+ALTER TABLE production_imports
+    ADD COLUMN IF NOT EXISTS voided_at TIMESTAMPTZ,
+    ADD COLUMN IF NOT EXISTS voided_by UUID REFERENCES users(id),
+    ADD COLUMN IF NOT EXISTS void_reason TEXT;
+
+CREATE INDEX IF NOT EXISTS idx_production_imports_period_vigentes
+    ON production_imports (period_id) WHERE voided_at IS NULL;
+
+ALTER TABLE procedures ADD COLUMN IF NOT EXISTS monthly_controls INTEGER NOT NULL DEFAULT 0;
+DO $$ BEGIN
+    ALTER TABLE procedures ADD CONSTRAINT ck_procedures_monthly_controls CHECK (monthly_controls >= 0);
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+-- Reactivo principal del examen para el plan de compras. NULL = el insumo obligatorio de la
+-- receta que más pesa en el costo por prueba (criterio automático)
+ALTER TABLE procedures ADD COLUMN IF NOT EXISTS main_product_id INTEGER REFERENCES products(id);
+
+COMMIT;
+
+-- ============================================================================
+-- 014: Bodega — solicitudes de reactivos (bacteriólogo → bodega) y temperaturas de neveras
+-- ============================================================================
+BEGIN;
+
+CREATE TABLE IF NOT EXISTS reagent_requests (
+    id SERIAL PRIMARY KEY,
+    requested_by UUID NOT NULL REFERENCES users(id),
+    section_id INTEGER REFERENCES lab_sections(id),
+    status VARCHAR(20) NOT NULL DEFAULT 'pendiente'
+        CHECK (status IN ('pendiente', 'entregada', 'rechazada', 'cancelada')),
+    notes TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    resolved_by UUID REFERENCES users(id),
+    resolved_at TIMESTAMPTZ,
+    resolution_notes TEXT,
+    CONSTRAINT chk_request_resolved CHECK ((status = 'pendiente') = (resolved_at IS NULL))
+);
+CREATE INDEX IF NOT EXISTS idx_reagent_requests_pendientes ON reagent_requests(created_at) WHERE status = 'pendiente';
+CREATE INDEX IF NOT EXISTS idx_reagent_requests_user ON reagent_requests(requested_by, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS reagent_request_items (
+    id SERIAL PRIMARY KEY,
+    request_id INTEGER NOT NULL REFERENCES reagent_requests(id) ON DELETE CASCADE,
+    product_id INTEGER NOT NULL REFERENCES products(id),
+    quantity NUMERIC(12,4) NOT NULL CHECK (quantity > 0),
+    delivered_quantity NUMERIC(12,4) NOT NULL DEFAULT 0 CHECK (delivered_quantity >= 0),
+    CONSTRAINT uq_request_item_product UNIQUE (request_id, product_id)
+);
+
+CREATE TABLE IF NOT EXISTS reagent_request_deliveries (
+    id SERIAL PRIMARY KEY,
+    item_id INTEGER NOT NULL REFERENCES reagent_request_items(id) ON DELETE CASCADE,
+    lot_id INTEGER NOT NULL REFERENCES lots(id),
+    quantity NUMERIC(12,4) NOT NULL CHECK (quantity > 0),
+    movement_id BIGINT REFERENCES inventory_movements(id),
+    kardex_entry_id BIGINT REFERENCES kardex_entries(id),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_request_deliveries_item ON reagent_request_deliveries(item_id);
+
+CREATE TABLE IF NOT EXISTS storage_temperature_logs (
+    id BIGSERIAL PRIMARY KEY,
+    warehouse_id INTEGER NOT NULL REFERENCES warehouses(id),
+    reading_date DATE NOT NULL,
+    shift VARCHAR(2) NOT NULL CHECK (shift IN ('am', 'pm')),   -- am = 7:00 a. m., pm = 2:00 p. m.
+    temperature NUMERIC(5,2) NOT NULL CHECK (temperature BETWEEN -90 AND 60),
+    min_allowed NUMERIC(5,2),                                   -- rango de la bodega al registrar
+    max_allowed NUMERIC(5,2),
+    out_of_range BOOLEAN NOT NULL DEFAULT false,
+    action_taken TEXT,                                          -- obligatoria si está fuera de rango
+    recorded_by UUID NOT NULL REFERENCES users(id),
+    recorded_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    corrected_by UUID REFERENCES users(id),
+    corrected_at TIMESTAMPTZ,
+    correction_reason TEXT,
+    CONSTRAINT uq_temperature_reading UNIQUE (warehouse_id, reading_date, shift),
+    CONSTRAINT chk_temperature_action CHECK (NOT out_of_range OR coalesce(trim(action_taken), '') <> '')
+);
+CREATE INDEX IF NOT EXISTS idx_temperature_logs_date ON storage_temperature_logs(reading_date);
+
+COMMIT;
+
+-- =============================================================================
+-- =============================================================================
+-- 015 — Bodega (2.ª parte): avisos, facturas, temperatura de llegada y Kardex por tipo
+--
+-- Entrevista a Jair actualizada y Kardex real de Luis Palencia (dic. 2026):
+-- - El bacteriólogo avisa de palabra que algo se acaba; Jair avisa a la Dra. Pilar y ella a
+--   Elizabeth. supply_notices: avisos entre roles (por_agotarse, faltante, factura, otro) con
+--   estado abierto → atendido y respuesta.
+-- - Jair entrega la factura a contabilidad con copia a Elizabeth. purchase_invoices: el archivo
+--   (PDF o foto) va en la base para que entre en los backups; opcionalmente ligado a un pedido.
+-- - Jair mide la temperatura de llegada (termómetro 6 minutos). lots.arrival_temperature.
+-- - El Kardex del bacteriólogo agrupa por tipo (reactivos, auxiliares, controles, calibradores,
+--   diluyentes, soluciones de lavado, insumos) y muestra la clasificación del riesgo (INVIMA).
+--   products.product_type (NULL = sin clasificar) y products.risk_class.
+-- =============================================================================
+
+
+ALTER TABLE products ADD COLUMN IF NOT EXISTS product_type VARCHAR(30)
+    CONSTRAINT chk_product_type CHECK (product_type IN
+        ('reactivo', 'reactivo_auxiliar', 'control', 'calibrador', 'diluyente', 'solucion_lavado', 'insumo'));
+ALTER TABLE products ADD COLUMN IF NOT EXISTS risk_class VARCHAR(10);
+
+ALTER TABLE lots ADD COLUMN IF NOT EXISTS arrival_temperature NUMERIC(5,2)
+    CONSTRAINT chk_lot_arrival_temperature CHECK (arrival_temperature BETWEEN -90 AND 60);
+
+CREATE TABLE IF NOT EXISTS purchase_invoices (
+    id SERIAL PRIMARY KEY,
+    purchase_order_id INTEGER REFERENCES purchase_orders(id),
+    invoice_number VARCHAR(50),
+    file_name VARCHAR(255) NOT NULL,
+    content_type VARCHAR(100) NOT NULL,
+    size_bytes INTEGER NOT NULL CHECK (size_bytes > 0),
+    content BYTEA NOT NULL,
+    notes TEXT,
+    uploaded_by UUID NOT NULL REFERENCES users(id),
+    uploaded_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_purchase_invoices_order ON purchase_invoices(purchase_order_id);
+
+CREATE TABLE IF NOT EXISTS supply_notices (
+    id SERIAL PRIMARY KEY,
+    kind VARCHAR(20) NOT NULL CHECK (kind IN ('por_agotarse', 'faltante', 'factura', 'otro')),
+    priority VARCHAR(10) NOT NULL DEFAULT 'normal' CHECK (priority IN ('normal', 'importante')),
+    target_roles TEXT[] NOT NULL CHECK (cardinality(target_roles) > 0),
+    message TEXT NOT NULL CHECK (trim(message) <> ''),
+    product_id INTEGER REFERENCES products(id),
+    section_id INTEGER REFERENCES lab_sections(id),
+    purchase_order_id INTEGER REFERENCES purchase_orders(id),
+    invoice_id INTEGER REFERENCES purchase_invoices(id),
+    parent_id INTEGER REFERENCES supply_notices(id),          -- aviso del que salió (escalado)
+    status VARCHAR(10) NOT NULL DEFAULT 'abierto' CHECK (status IN ('abierto', 'atendido')),
+    created_by UUID NOT NULL REFERENCES users(id),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    attended_by UUID REFERENCES users(id),
+    attended_at TIMESTAMPTZ,
+    response TEXT,
+    CONSTRAINT chk_notice_attended CHECK ((status = 'abierto') = (attended_at IS NULL))
+);
+CREATE INDEX IF NOT EXISTS idx_supply_notices_open ON supply_notices USING GIN (target_roles) WHERE status = 'abierto';
+CREATE INDEX IF NOT EXISTS idx_supply_notices_created ON supply_notices(created_at DESC);
+

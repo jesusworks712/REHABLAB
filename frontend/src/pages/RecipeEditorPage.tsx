@@ -12,6 +12,7 @@ import { getErrorMessage } from '@/lib/errors';
 import { parseDecimal } from '@/lib/forms';
 import { formatCOP, formatNumber } from '@/lib/format';
 import type { RecipeItem } from '@/types';
+import { PageSkeleton } from '@/components/ui/Skeleton';
 
 /** Fila en edición: `item` es la fila guardada (null si es nueva). */
 interface DraftRow {
@@ -129,9 +130,7 @@ export default function RecipeEditorPage() {
 
   if (procedure.isLoading) {
     return (
-      <div className="flex items-center justify-center py-20 text-slate-500">
-        <Loader2 className="mr-2 h-5 w-5 animate-spin text-primary-500" aria-hidden /> Cargando receta…
-      </div>
+      <PageSkeleton label="Cargando receta…" />
     );
   }
   if (procedure.isError || !procedure.data) {
@@ -184,7 +183,7 @@ export default function RecipeEditorPage() {
       <div className="card overflow-hidden">
         <div className="relative overflow-x-auto">
           <table className="min-w-full text-sm">
-            <thead className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+            <thead className="bg-slate-50 text-left text-xs font-semibold text-slate-600">
               <tr>
                 <th scope="col" className="px-4 py-3">Insumo</th>
                 <th scope="col" className="px-4 py-3 text-right">Cantidad por prueba</th>
@@ -224,7 +223,7 @@ export default function RecipeEditorPage() {
                     <td className="px-4 py-2 text-center">
                       <input
                         type="checkbox"
-                        className="h-4 w-4 rounded border-slate-300 text-primary-600 focus:ring-primary-500"
+                        className="h-4 w-4 rounded border-slate-300 text-primary-600 focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-1"
                         aria-label={`${r.product_name} es obligatorio`}
                         checked={r.is_required}
                         onChange={(e) => patch(r.key, { is_required: e.target.checked })}

@@ -47,7 +47,7 @@ export function TrendIndicator({ trend }: { trend: StatTrend }) {
       <span className={clsx('inline-flex items-center font-semibold', good ? 'text-success-700' : 'text-danger-700')}>
         <Icon className="h-3.5 w-3.5" aria-hidden />
         <span className="sr-only">{trend.up ? 'Subió' : 'Bajó'}</span>
-        {trend.pct != null ? `${Math.abs(trend.pct).toLocaleString('es-CO', { maximumFractionDigits: 1 })} %` : ''}
+        {trend.pct != null ? `${Math.abs(trend.pct).toLocaleString('es-CO', { maximumFractionDigits: 1 })} %` : ''}
       </span>
       {trend.caption && <span className="text-muted">{trend.caption}</span>}
     </span>

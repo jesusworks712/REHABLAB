@@ -1,6 +1,6 @@
 /** Tipos de los módulos del flujo real del laboratorio (migración 006). */
 
-import type { UserRole } from './index';
+import type { ProductType, UserRole } from './index';
 import type { GenerateResult } from './purchasing';
 
 // ---------------------------------------------------------------- Kardex
@@ -25,6 +25,16 @@ export interface KardexGridRow {
   total_salida: number;
   total_devolucion: number;
   closing_balance: number;
+  // Formato del laboratorio (migración 015)
+  brand?: string | null;
+  presentation?: string | null;
+  invima_registry?: string | null;
+  risk_class?: string | null;
+  product_type?: ProductType | null;
+  product_type_label?: string;
+  units_per_presentation?: number | null;
+  /** Lotes en poder del bacteriólogo (estimados FEFO), del que vence primero al último */
+  lots?: { lot_id: number; lot_number: string; expiry_date: string; days_to_expiry: number; quantity: number }[];
 }
 
 export interface KardexRecord {
@@ -65,6 +75,9 @@ export interface KardexProduct {
   section_id: number | null;
   section: string | null;
   unit: string | null;
+  /** Unidades por caja o kit (rendimiento) */
+  units_per_presentation?: number | null;
+  presentation?: string | null;
 }
 
 export interface KardexLot {
@@ -348,7 +361,7 @@ export interface EquipmentInput {
 }
 
 // ---------------------------------------------------------------- Carga masiva
-export type BulkType = 'products' | 'procedures' | 'recipes';
+export type BulkType = 'products' | 'procedures' | 'recipes' | 'lots';
 
 export interface BulkRow {
   row: number;
@@ -483,4 +496,65 @@ export interface StockValuation {
   rows: { supplier_id: number | null; supplier: string; products: number; lots: number; value: number; value_at_risk: number; share_pct: number }[];
   total_value: number;
   cutoff: string;
+}
+
+// --- Conteo físico mensual (migración 012) ---
+export type PhysicalCountStatus = 'en_proceso' | 'finalizado';
+
+export interface PhysicalCountSummary {
+  items: number;
+  counted: number;
+  pending: number;
+  with_difference: number;
+  adjusted: number;
+  value_system: number;
+  value_missing: number;
+  value_surplus: number;
+  value_difference: number;
+}
+
+export interface PhysicalCountListItem {
+  id: number;
+  name: string;
+  warehouse_id: number;
+  warehouse: string | null;
+  performed_date: string;
+  status: PhysicalCountStatus;
+  performed_by: string | null;
+  closed_at: string | null;
+  summary: PhysicalCountSummary;
+}
+
+export interface PhysicalCountItem {
+  id: number;
+  product_id: number;
+  product_code: string | null;
+  product_name: string;
+  unit: string | null;
+  lot_id: number | null;
+  lot_number: string | null;
+  expiry_date: string | null;
+  lot_status: string | null;
+  system_quantity: number;
+  counted_quantity: number | null;
+  difference: number | null;
+  unit_cost: number;
+  value_difference: number | null;
+  notes: string | null;
+  adjustment_applied: boolean;
+  adjusted_at: string | null;
+  adjusted_by: string | null;
+}
+
+export interface PhysicalCount extends Omit<PhysicalCountListItem, 'closed_at'> {
+  notes: string | null;
+  closed_at: string | null;
+  closed_by: string | null;
+  items: PhysicalCountItem[];
+}
+
+export interface PhysicalCountItemInput {
+  id: number;
+  counted_quantity: number | null;
+  notes: string | null;
 }

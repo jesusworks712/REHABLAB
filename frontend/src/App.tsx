@@ -1,3 +1,4 @@
+import { Suspense, lazy } from 'react';
 import type { ReactNode } from 'react';
 import { Link, Navigate, Route, Routes, useParams } from 'react-router-dom';
 
@@ -41,12 +42,27 @@ import ReconciliationPage from '@/pages/ReconciliationPage';
 import ReportsPage from '@/pages/ReportsPage';
 import SettingsPage from '@/pages/SettingsPage';
 import StatisticsPage from '@/pages/StatisticsPage';
+import EnterpriseCupsPage from '@/pages/EnterpriseCupsPage';
+import EnterpriseImportPage from '@/pages/EnterpriseImportPage';
+import PortafolioPage from '@/pages/PortafolioPage';
+import PurchasePlanPage from '@/pages/PurchasePlanPage';
 import SupplierDetailPage from '@/pages/SupplierDetailPage';
 import SupplierFormPage from '@/pages/SupplierFormPage';
 import SupplierIncidentsPage from '@/pages/SupplierIncidentsPage';
 import SupplierListPage from '@/pages/SupplierListPage';
 import TransferPage from '@/pages/TransferPage';
+import PhysicalCountsPage from '@/pages/PhysicalCountsPage';
+import PhysicalCountDetailPage from '@/pages/PhysicalCountDetailPage';
+import AvisosPage from '@/pages/bodega/AvisosPage';
+import SolicitudesPage from '@/pages/bodega/SolicitudesPage';
+import FacturasPage from '@/pages/bodega/FacturasPage';
+import SemaforoPage from '@/pages/bodega/SemaforoPage';
+import TemperaturasPage from '@/pages/bodega/TemperaturasPage';
 import UsersPage from '@/pages/UsersPage';
+import { PageSkeleton } from '@/components/ui/Skeleton';
+
+// El mapa trae React Flow y dagre: se carga solo al abrir la página
+const MapaPage = lazy(() => import('@/pages/mapa/MapaPage'));
 
 /** Inicio: dashboard para quien lo ve; los demás van a su página principal. */
 function Home() {
@@ -93,12 +109,29 @@ export default function App() {
           <Route path="alertas" element={only(p.viewInventory, <AlertsPage />)} />
           <Route path="inventario/lotes" element={only(p.viewInventory, <LotListPage />)} />
           <Route path="inventario/traslados" element={only(p.transfers, <TransferPage />)} />
+          <Route path="mapa" element={only(
+                p.viewMap,
+                <Suspense fallback={<PageSkeleton label="Cargando mapa…" />}>
+                  <MapaPage />
+                </Suspense>,
+              )} />
+          <Route path="inventario/conteos" element={only(p.viewInventory, <PhysicalCountsPage />)} />
+          <Route path="inventario/conteos/:id" element={only(p.viewInventory, <PhysicalCountDetailPage />)} />
+          <Route path="avisos" element={only(p.viewNotices, <AvisosPage />)} />
+          <Route path="facturas" element={only(p.viewOrders, <FacturasPage />)} />
+          <Route path="inventario/semaforo" element={only(p.viewInventory, <SemaforoPage />)} />
+          <Route path="bodega/solicitudes" element={only(p.viewRequests, <SolicitudesPage />)} />
+          <Route path="inventario/temperaturas" element={only(p.viewTemperatures, <TemperaturasPage />)} />
           <Route path="inventario/carga-masiva" element={only(p.bulkImport, <BulkImportPage />)} />
           <Route path="kardex" element={only(p.kardex, <MyKardexPage />)} />
           <Route path="kardex/resumen" element={only(p.superviseKardex, <KardexOverviewPage />)} />
           <Route path="produccion/importar" element={only(p.production, <ProductionImportPage />)} />
           <Route path="produccion/resumen" element={only(p.viewProduction, <ProductionSummaryPage />)} />
           <Route path="produccion/estadistica" element={only(p.viewProduction, <StatisticsPage key="estadistica" />)} />
+          <Route path="produccion/enterprise" element={only(p.viewProduction, <EnterpriseImportPage />)} />
+          <Route path="produccion/portafolio" element={only(p.viewProduction, <PortafolioPage />)} />
+          <Route path="produccion/plan-compras" element={only(p.viewProduction, <PurchasePlanPage />)} />
+          <Route path="produccion/cups" element={only(p.viewProduction, <EnterpriseCupsPage />)} />
           <Route path="conciliacion" element={only(p.viewProduction, <ReconciliationPage />)} />
           <Route path="periodos" element={only(p.periods, <PeriodsPage />)} />
           <Route path="costeo" element={only(p.viewFinance, <CostingPage />)} />

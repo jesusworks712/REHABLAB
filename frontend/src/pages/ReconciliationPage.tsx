@@ -26,7 +26,7 @@ const STATUS: Record<ReconRow['status'], { label: string; tone: BadgeTone }> = {
   justificada: { label: 'Justificada', tone: 'info' },
 };
 
-const pct = (v: number | null) => (v == null ? '—' : `${v.toLocaleString('es-CO', { maximumFractionDigits: 1 })} %`);
+const pct = (v: number | null) => (v == null ? '—' : `${v.toLocaleString('es-CO', { maximumFractionDigits: 1 })} %`);
 
 /**
  * Conciliación mensual: consumo esperado (producción × receta) contra las salidas reales.
@@ -162,16 +162,16 @@ export default function ReconciliationPage() {
       <div className="print:hidden">
         <PageHeader
           title="Conciliación mensual"
-          description={`Consumo esperado (producción × receta) contra las salidas reales del inventario. Diferencia = real − esperado; tolerancia ±${r?.tolerance_pct ?? 5} %. No se hacen ajustes automáticos.`}
+          description={`Consumo esperado (producción × receta) contra las salidas reales del inventario. Diferencia = real − esperado; tolerancia ±${r?.tolerance_pct ?? 5} %. No se hacen ajustes automáticos.`}
           actions={
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {r?.generated && (
                 <>
-                  <button type="button" className="btn-secondary" disabled={downloading} onClick={downloadActa}>
-                    <FileDown className="h-4 w-4" aria-hidden /> {downloading ? 'Generando PDF…' : 'Descargar Acta PDF'}
-                  </button>
                   <button type="button" className="btn-ghost" onClick={() => window.print()}>
                     <FileSignature className="h-4 w-4" aria-hidden /> Imprimir
+                  </button>
+                  <button type="button" className="btn-secondary" disabled={downloading} onClick={downloadActa}>
+                    <FileDown className="h-4 w-4" aria-hidden /> {downloading ? 'Generando PDF…' : 'Descargar acta PDF'}
                   </button>
                 </>
               )}
@@ -231,7 +231,7 @@ export default function ReconciliationPage() {
             <h1 className="text-xl font-bold">Acta de hallazgos de conciliación de inventario</h1>
             <p className="mt-1">Rehabilitar Laboratorio Clínico S.A.S. · Popayán, Cauca</p>
             <p>
-              Período: <strong>{r.label}</strong> · Fecha del acta: {formatDate(todayBogota())} · Tolerancia ±{r.tolerance_pct} %
+              Período: <strong>{r.label}</strong> · Fecha del acta: {formatDate(todayBogota())} · Tolerancia ±{r.tolerance_pct} %
             </p>
             <p className="mt-3">
               Se compararon {r.summary.products} productos. {findings.length} presentan diferencias fuera de tolerancia ({r.summary.justified} justificadas,{' '}

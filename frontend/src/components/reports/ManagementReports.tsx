@@ -76,7 +76,7 @@ function State({ loading, error, empty, children }: { loading: boolean; error: u
   return <>{children}</>;
 }
 
-const th = 'px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-slate-500';
+const th = 'px-3 py-2 text-left text-xs font-semibold text-slate-600';
 const thR = `${th} text-right`;
 const td = 'px-3 py-2';
 const tdR = 'px-3 py-2 text-right tabular-nums';
@@ -262,7 +262,7 @@ export function EpsPanel() {
                   <TotalsRow label="Total" t={d.totals} />
                 </tfoot>
               </table>
-              <p className="px-3 py-2 text-xs text-slate-500">Semáforo por margen: más de 20 % sano, 10–20 % atención, menos de 10 % crítico.</p>
+              <p className="px-3 py-2 text-xs text-slate-500">Semáforo por margen: más de 20 % sano, 10–20 % atención, menos de 10 % crítico.</p>
             </section>
             <section className="card p-5 xl:col-span-2">
               <h3 className="font-semibold text-slate-900">Distribución de ingresos por EPS</h3>

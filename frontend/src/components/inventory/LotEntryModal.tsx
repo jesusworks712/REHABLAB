@@ -198,7 +198,7 @@ export default function LotEntryModal({ open, onClose, product }: LotEntryModalP
         <label className="flex items-center gap-2 text-sm text-slate-700 sm:col-span-2">
           <input
             type="checkbox"
-            className="h-4 w-4 rounded border-slate-300 text-primary-600 focus:ring-primary-500"
+            className="h-4 w-4 rounded border-slate-300 text-primary-600 focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-1"
             checked={certificate}
             onChange={(e) => setCertificate(e.target.checked)}
           />

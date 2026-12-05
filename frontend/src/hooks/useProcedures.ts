@@ -73,10 +73,11 @@ export function useRemoveRecipeItem() {
   });
 }
 
-export function useActiveContracts() {
+export function useActiveContracts(enabled = true) {
   return useQuery({
     queryKey: ['contracts', 'active'],
     queryFn: async () => (await contractService.list({ status: 'activo', per_page: 200 })).data.data,
     staleTime: 5 * 60 * 1000,
+    enabled,
   });
 }

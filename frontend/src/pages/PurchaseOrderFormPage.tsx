@@ -12,6 +12,7 @@ import { useOrder, useSaveOrder, useSupplier, useSupplierList } from '@/hooks/us
 import { getErrorMessage } from '@/lib/errors';
 import { emptyToNull, parseDecimal } from '@/lib/forms';
 import { formatCOP, todayBogota } from '@/lib/format';
+import { PageSkeleton } from '@/components/ui/Skeleton';
 
 interface Line {
   key: number;
@@ -23,9 +24,9 @@ interface Line {
 }
 
 const TAX_OPTIONS = [
-  { value: '0', label: 'No aplica (0 %)' },
-  { value: '5', label: '5 %' },
-  { value: '19', label: '19 %' },
+  { value: '0', label: 'No aplica (0 %)' },
+  { value: '5', label: '5 %' },
+  { value: '19', label: '19 %' },
 ];
 
 let nextKey = 1;
@@ -132,9 +133,7 @@ export default function PurchaseOrderFormPage() {
 
   if (isEdit && order.isLoading) {
     return (
-      <div className="flex items-center justify-center py-20 text-slate-500">
-        <Loader2 className="mr-2 h-5 w-5 animate-spin text-primary-500" aria-hidden /> Cargando…
-      </div>
+      <PageSkeleton label="Cargando…" />
     );
   }
   if (isEdit && order.data && order.data.status !== 'borrador') {
@@ -208,7 +207,7 @@ export default function PurchaseOrderFormPage() {
           )}
           <div className="relative overflow-x-auto">
             <table className="min-w-full divide-y divide-slate-200 text-sm">
-              <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
+              <thead className="bg-slate-50 text-xs font-semibold text-slate-600">
                 <tr>
                   <th className="px-4 py-3 text-left">Producto</th>
                   <th className="px-4 py-3 text-right">Cantidad</th>
@@ -277,7 +276,7 @@ export default function PurchaseOrderFormPage() {
                     <td />
                   </tr>
                   <tr>
-                    <td colSpan={3} className="px-4 py-2 text-right text-slate-600">IVA ({taxRate} %)</td>
+                    <td colSpan={3} className="px-4 py-2 text-right text-slate-600">IVA ({taxRate} %)</td>
                     <td className="px-4 py-2 text-right tabular-nums">{formatCOP(tax)}</td>
                     <td />
                   </tr>

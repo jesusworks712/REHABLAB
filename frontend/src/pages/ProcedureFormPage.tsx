@@ -12,6 +12,7 @@ import { useSections } from '@/hooks/useProducts';
 import { getErrorMessage } from '@/lib/errors';
 import { emptyToNull } from '@/lib/forms';
 import type { FieldErrors } from '@/lib/forms';
+import { PageSkeleton } from '@/components/ui/Skeleton';
 
 type Field = 'cups_code' | 'name' | 'description' | 'section_id' | 'estimated_minutes';
 
@@ -91,9 +92,7 @@ export default function ProcedureFormPage() {
 
   if (isEdit && procedure.isLoading) {
     return (
-      <div className="flex items-center justify-center py-20 text-slate-500">
-        <Loader2 className="mr-2 h-5 w-5 animate-spin text-primary-500" aria-hidden /> Cargando…
-      </div>
+      <PageSkeleton label="Cargando…" />
     );
   }
 
@@ -142,7 +141,7 @@ export default function ProcedureFormPage() {
           <label className="flex items-center gap-2 text-sm text-slate-700">
             <input
               type="checkbox"
-              className="h-4 w-4 rounded border-slate-300 text-primary-600 focus:ring-primary-500"
+              className="h-4 w-4 rounded border-slate-300 text-primary-600 focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-1"
               checked={requiresSpecialist}
               onChange={(e) => setRequiresSpecialist(e.target.checked)}
             />
@@ -151,7 +150,7 @@ export default function ProcedureFormPage() {
           <label className="flex items-center gap-2 text-sm text-slate-700">
             <input
               type="checkbox"
-              className="h-4 w-4 rounded border-slate-300 text-primary-600 focus:ring-primary-500"
+              className="h-4 w-4 rounded border-slate-300 text-primary-600 focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-1"
               checked={isActive}
               onChange={(e) => setIsActive(e.target.checked)}
             />

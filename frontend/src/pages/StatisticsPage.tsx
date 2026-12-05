@@ -27,7 +27,7 @@ interface Props {
 
 /**
  * Estadística de pedidos estilo PORTAFOLIO: consumo de los 5 meses anteriores según la
- * producción × receta, promedio de los últimos 3 + 20 % + controles, dividido por el
+ * producción × receta, promedio de los últimos 3 + 20 % + controles, dividido por el
  * rendimiento de la presentación.
  */
 export default function StatisticsPage({ orderMode = false }: Props) {
@@ -42,7 +42,7 @@ export default function StatisticsPage({ orderMode = false }: Props) {
   const [qty, setQty] = useState<Record<number, string>>({});
   const [notes, setNotes] = useState<Record<number, string>>({});
   const [result, setResult] = useState<GenerateResult | null>(null);
-  const canCalculate = permissions.production(user?.role);
+  const canCalculate = permissions.calculateStatistics(user?.role);
   const canOrder = permissions.editOrders(user?.role);
 
   const stats = useQuery({
@@ -113,7 +113,7 @@ export default function StatisticsPage({ orderMode = false }: Props) {
         description={
           orderMode
             ? 'Revisa y ajusta las presentaciones a pedir. Se crea un borrador por proveedor (el mejor calificado del catálogo), que luego pasa a aprobación.'
-            : 'Consumo esperado = producción × receta. Total = promedio de los últimos 3 meses + 20 % + controles. Presentaciones = total ÷ rendimiento.'
+            : 'Consumo esperado = producción × receta. Total = promedio de los últimos 3 meses + 20 % + controles. Presentaciones = total ÷ rendimiento.'
         }
         actions={
           <div className="flex flex-wrap gap-2 print:hidden">
@@ -212,7 +212,7 @@ export default function StatisticsPage({ orderMode = false }: Props) {
                 ))}
                 <th scope="col" className="px-2 py-2 text-right font-semibold">Suma 5 m</th>
                 <th scope="col" className="px-2 py-2 text-right font-semibold">Prom. 3 m</th>
-                <th scope="col" className="px-2 py-2 text-right font-semibold">+20 %</th>
+                <th scope="col" className="px-2 py-2 text-right font-semibold">+20 %</th>
                 <th scope="col" className="px-2 py-2 text-right font-semibold">Controles</th>
                 <th scope="col" className="px-2 py-2 text-right font-semibold">Total</th>
                 <th scope="col" className="px-2 py-2 text-right font-semibold">Rendim.</th>
@@ -226,7 +226,7 @@ export default function StatisticsPage({ orderMode = false }: Props) {
             {sections.map(([section, list]) => (
               <tbody key={section}>
                 <tr>
-                  <th colSpan={colCount} scope="colgroup" className="bg-slate-100 px-3 py-1.5 text-left text-xs font-semibold uppercase tracking-wide text-slate-600">
+                  <th colSpan={colCount} scope="colgroup" className="bg-slate-100 px-3 py-1.5 text-left text-xs font-semibold text-slate-600">
                     {section}
                   </th>
                 </tr>

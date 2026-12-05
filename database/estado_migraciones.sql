@@ -1,0 +1,37 @@
+-- =============================================================================
+-- Estado de las migraciones: cuáles están aplicadas en esta base (solo lectura).
+-- El proyecto no guarda un historial de migraciones; se revisa una marca de cada una
+-- (una tabla, columna o regla que esa migración crea). Una base creada con schema.sql
+-- debe salir con todas "aplicada".
+--   psql -U vitalab -d vitalab_db -f database/estado_migraciones.sql
+-- Al agregar una migración nueva, agregue aquí su marca.
+-- =============================================================================
+WITH marcas(n, archivo, aplicada) AS (VALUES
+  ('001', '001_fefo_excluir_vencidos.sql',
+     EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = current_schema()::regnamespace AND proname = 'consume_product_fefo' AND prosrc ILIKE '%expiry_date >= CURRENT_DATE%')),
+  ('002', '002_overhead_category.sql',
+     EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'overhead_costs' AND column_name = 'category')),
+  ('003', '003_contracts_contact_profitability_view.sql',
+     EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'contracts' AND column_name = 'contact_name')),
+  ('004', '004_alerts_contracts_severity.sql',
+     EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'alerts' AND column_name = 'contract_id')),
+  ('005', '005_suppliers_purchase_orders_audit.sql', to_regclass('purchase_orders') IS NOT NULL),
+  ('006', '006_lab_extensions.sql', to_regclass('kardex_entries') IS NOT NULL),
+  ('007', '007_supplier_incident_details.sql',
+     EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'supplier_incidents' AND column_name = 'corrective_action')),
+  ('008', '008_skylab_incident_types.sql', to_regclass('incident_types') IS NOT NULL),
+  ('009', '009_enterprise_import.sql',
+     EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'lab_sections' AND column_name = 'enterprise_name')),
+  ('010', '010_enterprise_portafolio.sql',
+     EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'production_imports' AND column_name = 'voided_at')),
+  ('011', '011_enterprise_hoja_plana.sql',
+     EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = to_regclass('production_imports') AND pg_get_constraintdef(oid) LIKE '%PLANO%')),
+  ('012', '012_conteo_fisico.sql',
+     EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'physical_inventory_items' AND column_name = 'adjusted_by')),
+  ('013', '013_audit_flujos.sql',
+     EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'audit_log' AND column_name = 'event_type')),
+  ('014', '014_bodega_solicitudes_temperaturas.sql', to_regclass('storage_temperature_logs') IS NOT NULL),
+  ('015', '015_bodega_avisos_facturas.sql', to_regclass('supply_notices') IS NOT NULL)
+)
+SELECT n AS "N.º", archivo AS "Migración", CASE WHEN aplicada THEN 'aplicada' ELSE 'FALTA' END AS "Estado"
+FROM marcas ORDER BY n;

@@ -154,7 +154,7 @@ async def vista_previa(db: AsyncSession, content: bytes, filename: str, year: in
     previos = 0
     if period:
         previos = int((await db.execute(select(func.coalesce(func.sum(ProductionImport.total_records), 0))
-                                         .where(ProductionImport.period_id == period.id))).scalar_one())
+                                         .where(ProductionImport.period_id == period.id, ProductionImport.voided_at.is_(None)))).scalar_one())
     nombres = dict((await db.execute(select(Procedure.id, Procedure.name))).all())
     contratos = dict((await db.execute(select(Contract.id, Contract.entity_name))).all())
     return {
@@ -184,7 +184,8 @@ async def importar(
     if not regs:
         raise BusinessRuleError("El archivo no tiene registros válidos para importar")
     period = await period_service.obtener_o_crear(db, year, month)
-    previas = (await db.execute(select(ProductionImport).where(ProductionImport.period_id == period.id))).scalars().all()
+    previas = (await db.execute(select(ProductionImport).where(
+        ProductionImport.period_id == period.id, ProductionImport.voided_at.is_(None)))).scalars().all()
     if previas and not replace:
         n = sum(p.total_records for p in previas)
         raise ConflictError(
@@ -224,6 +225,7 @@ async def listar_importaciones(db: AsyncSession) -> list[dict]:
         select(ProductionImport, AccountingPeriod.year, AccountingPeriod.month, User.full_name)
         .join(AccountingPeriod, AccountingPeriod.id == ProductionImport.period_id)
         .outerjoin(User, User.id == ProductionImport.imported_by)
+        .where(ProductionImport.voided_at.is_(None))
         .order_by(ProductionImport.import_date.desc())
     )).all()
     return [{"id": i.id, "period": periodo_txt(y, m), "period_label": period_service.nombre_periodo(y, m),
@@ -242,6 +244,7 @@ async def produccion_mensual(db: AsyncSession, meses: list[tuple[int, int]]) -> 
                func.sum(ProductionRecord.quantity))
         .join(ProductionImport, ProductionImport.period_id == AccountingPeriod.id)
         .join(ProductionRecord, ProductionRecord.import_id == ProductionImport.id)
+        .where(ProductionImport.voided_at.is_(None))
         .where(func.make_date(AccountingPeriod.year, AccountingPeriod.month, 1).in_([date(y, m, 1) for y, m in meses]))
         .group_by(AccountingPeriod.year, AccountingPeriod.month, ProductionRecord.procedure_id)
     )).all()
@@ -287,7 +290,7 @@ async def resumen(db: AsyncSession, year: int, month: int) -> dict:
                    func.sum(ProductionRecord.quantity), func.sum(ProductionRecord.quantity * func.coalesce(ProductionRecord.unit_price, 0)))
             .join(ProductionImport, ProductionImport.id == ProductionRecord.import_id)
             .join(AccountingPeriod, AccountingPeriod.id == ProductionImport.period_id)
-            .where(AccountingPeriod.year == year, AccountingPeriod.month == month)
+            .where(AccountingPeriod.year == year, AccountingPeriod.month == month, ProductionImport.voided_at.is_(None))
             .group_by(ProductionRecord.procedure_id, ProductionRecord.cups_code, ProductionRecord.test_name,
                       ProductionRecord.section_id, ProductionRecord.contract_name, ProductionRecord.contract_id)
         )).all()

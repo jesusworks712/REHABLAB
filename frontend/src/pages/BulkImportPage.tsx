@@ -17,6 +17,7 @@ const TYPES: { value: BulkType; label: string; help: string }[] = [
   { value: 'products', label: 'Productos', help: 'Catálogo de reactivos e insumos. No se duplican: si el nombre o el código ya existe, la fila se omite.' },
   { value: 'procedures', label: 'Procedimientos', help: 'Exámenes por código CUPS. Si el CUPS ya existe, la fila se omite.' },
   { value: 'recipes', label: 'Recetas', help: 'Qué insumo y cuánto consume cada examen (CUPS + producto + cantidad).' },
+  { value: 'lots', label: 'Stock inicial', help: 'Un lote por fila con su saldo contado, vencimiento, costo unitario y bodega. Los productos deben existir. Un lote ya registrado se omite.' },
 ];
 
 const ROW_STATUS: Record<BulkRow['status'], { label: string; tone: BadgeTone }> = {
@@ -47,7 +48,7 @@ export default function BulkImportPage() {
       toast.success(`Se crearon ${data.created ?? 0} registros`);
       setResult(data);
       setFile(null);
-      for (const key of [['products'], ['procedures']]) qc.invalidateQueries({ queryKey: key });
+      for (const key of [['products'], ['procedures'], ['lots'], ['inventory'], ['alerts']]) qc.invalidateQueries({ queryKey: key });
     },
     onError: (e) => toast.error(getErrorMessage(e)),
   });

@@ -232,7 +232,7 @@ function AuditDetailModal({ entry, onClose }: { entry: AuditEntry | null; onClos
           {keys.length > 0 && (
             <div className="overflow-x-auto rounded-lg border border-slate-200">
               <table className="min-w-full divide-y divide-slate-200">
-                <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                <thead className="bg-slate-50 text-xs font-semibold text-slate-600">
                   <tr>
                     <th className="px-3 py-2 text-left">Campo</th>
                     {hasOld && <th className="px-3 py-2 text-left">Antes</th>}

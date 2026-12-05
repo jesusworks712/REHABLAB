@@ -69,6 +69,7 @@ async def listar(db: AsyncSession) -> list[dict]:
     meses |= set(periods)
     imports = dict((await db.execute(
         select(ProductionImport.period_id, func.coalesce(func.sum(ProductionImport.total_records), 0))
+        .where(ProductionImport.voided_at.is_(None))
         .group_by(ProductionImport.period_id)
     )).all())
     recon = dict((await db.execute(

@@ -1,13 +1,14 @@
 import clsx from 'clsx';
-import { AlertTriangle, Eye, Pencil, Plus, XCircle } from 'lucide-react';
+import { Eye, Pencil, Plus } from 'lucide-react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
-import { InvimaBadge } from '@/components/ui/Badge';
+import Badge, { InvimaBadge } from '@/components/ui/Badge';
 import DataTable from '@/components/ui/DataTable';
 import type { Column } from '@/components/ui/DataTable';
 import PageHeader from '@/components/ui/PageHeader';
 import SearchInput from '@/components/ui/SearchInput';
 import SelectField from '@/components/ui/SelectField';
+import StatusBadge, { stockStatus } from '@/components/ui/StatusBadge';
 import { useAuth } from '@/hooks/useAuth';
 import { useProducts, useSections } from '@/hooks/useProducts';
 import { formatNumber } from '@/lib/format';
@@ -60,7 +61,6 @@ export default function ProductListPage() {
     },
     { key: 'skylab', header: 'Código SKYLAB', sortValue: (p) => p.skylab_code, render: (p) => p.skylab_code ?? '—' },
     { key: 'section', header: 'Sección', hideOnMobile: true, sortValue: (p) => p.section?.name ?? null, render: (p) => p.section?.name ?? '—' },
-    { key: 'unit', header: 'Unidad', hideOnMobile: true, render: (p) => p.unit?.abbreviation ?? '—' },
     {
       key: 'stock',
       header: 'Stock útil',
@@ -68,48 +68,51 @@ export default function ProductListPage() {
       sortValue: (p) => p.useful_stock,
       render: (p) => {
         // El mínimo se compara contra el stock útil (sin lotes vencidos ni que vencen en < 30 días)
-        const low = p.stock_minimum > 0 && p.useful_stock < p.stock_minimum;
+        const status = stockStatus(p.useful_stock, p.stock_minimum);
         const differs = Math.abs(p.total_stock - p.useful_stock) > 1e-6;
+        const unit = p.unit?.abbreviation;
         return (
-          <span
-            className={clsx('whitespace-nowrap tabular-nums', low && 'font-semibold text-danger-700')}
-            title={
-              differs
-                ? `${formatNumber(p.useful_stock)} útiles de ${formatNumber(p.total_stock)}: el resto vence en menos de 30 días o ya venció`
-                : low
-                  ? `Bajo el mínimo (${formatNumber(p.stock_minimum)})`
-                  : undefined
-            }
-          >
-            {formatNumber(p.useful_stock)}
-            {differs && <span className="font-normal text-slate-500"> útiles de {formatNumber(p.total_stock)}</span>}
-            {low && <span className="ml-1 text-xs font-normal">(mín. {formatNumber(p.stock_minimum)})</span>}
-          </span>
+          <div className="whitespace-nowrap leading-tight">
+            <span className={clsx('font-semibold', status === 'critico' ? 'text-danger-700' : 'text-ink')}>{formatNumber(p.useful_stock)}</span>
+            {unit && <span className="ml-1 text-xs text-muted">{unit}</span>}
+            <p className="mt-0.5 text-xs text-muted">
+              {p.stock_minimum > 0 ? `mín. ${formatNumber(p.stock_minimum)}` : 'sin mínimo'}
+              {differs && (
+                <span title="El resto vence en menos de 30 días o ya venció"> · {formatNumber(p.total_stock)} en total</span>
+              )}
+            </p>
+          </div>
         );
       },
     },
     {
-      // Vencimiento de los lotes físicos (no del INVIMA): qué productos necesitan atención
-      key: 'lot-status',
+      key: 'status',
       header: 'Estado',
-      align: 'center',
+      sortValue: (p) => ({ critico: 0, bajo: 1, sin_minimo: 2, optimo: 3 })[stockStatus(p.useful_stock, p.stock_minimum)],
+      render: (p) => <StatusBadge status={stockStatus(p.useful_stock, p.stock_minimum)} />,
+    },
+    {
+      // Vencimiento de los lotes físicos (no del INVIMA): qué productos necesitan atención
+      key: 'lots',
+      header: 'Lotes',
+      hideOnMobile: true,
       sortValue: (p) => p.expired_lots * 1000 + p.expiring_lots_30d,
       render: (p) =>
-        p.expired_lots === 0 && p.expiring_lots_30d === 0 ? null : (
-          <span className="inline-flex items-center gap-1.5">
+        p.expired_lots === 0 && p.expiring_lots_30d === 0 ? (
+          <span className="text-xs text-muted">Al día</span>
+        ) : (
+          <div className="flex flex-wrap gap-1">
             {p.expired_lots > 0 && (
-              <span title={`${p.expired_lots} ${p.expired_lots === 1 ? 'lote vencido' : 'lotes vencidos'} con existencias`}>
-                <XCircle className="h-5 w-5 text-red-800" aria-hidden />
-                <span className="sr-only">{p.expired_lots} lotes vencidos</span>
-              </span>
+              <Badge tone="expired" icon title="Lotes vencidos con existencias: es pérdida y deben descartarse">
+                {p.expired_lots} {p.expired_lots === 1 ? 'vencido' : 'vencidos'}
+              </Badge>
             )}
             {p.expiring_lots_30d > 0 && (
-              <span title={`${p.expiring_lots_30d} ${p.expiring_lots_30d === 1 ? 'lote vence' : 'lotes vencen'} en menos de 30 días`}>
-                <AlertTriangle className="h-5 w-5 text-amber-500" aria-hidden />
-                <span className="sr-only">{p.expiring_lots_30d} lotes por vencer en menos de 30 días</span>
-              </span>
+              <Badge tone="warning" icon title="Lotes que vencen en menos de 30 días">
+                {p.expiring_lots_30d} por vencer
+              </Badge>
             )}
-          </span>
+          </div>
         ),
     },
     { key: 'invima', header: 'INVIMA', render: (p) => <InvimaBadge status={p.invima_status} expiry={p.invima_expiry_date} /> },

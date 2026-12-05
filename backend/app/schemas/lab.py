@@ -139,3 +139,67 @@ class UnitWrite(BaseModel):
 
 class ConfigUpdate(BaseModel):
     value: str = Field(min_length=0, max_length=500)
+
+
+# ---------------------------------------------------------------- Bodega (014)
+class RequestItemIn(BaseModel):
+    product_id: int
+    quantity: float = Field(gt=0, le=100_000)
+
+
+class RequestCreate(BaseModel):
+    """Solicitud de reactivos/insumos del bacteriólogo a la bodega."""
+
+    items: list[RequestItemIn] = Field(min_length=1, max_length=40)
+    notes: str | None = Field(default=None, max_length=1000)
+
+    @field_validator("items")
+    @classmethod
+    def _sin_repetidos(cls, items: list[RequestItemIn]) -> list[RequestItemIn]:
+        ids = [i.product_id for i in items]
+        if len(ids) != len(set(ids)):
+            raise ValueError("Un producto aparece dos veces en la solicitud: junte las cantidades en una línea")
+        return items
+
+
+class DeliveryLineIn(BaseModel):
+    item_id: int
+    lot_id: int
+    quantity: float = Field(gt=0, le=100_000)
+
+
+class DeliverIn(BaseModel):
+    """Entrega de una solicitud: de qué lote sale cada cantidad (puede ser menos de lo pedido)."""
+
+    lines: list[DeliveryLineIn] = Field(min_length=1, max_length=120)
+    notes: str | None = Field(default=None, max_length=1000)
+
+
+class TemperatureIn(BaseModel):
+    warehouse_id: int
+    reading_date: date | None = None  # por defecto, hoy (hora de Bogotá)
+    shift: Literal["am", "pm"]
+    temperature: float = Field(ge=-90, le=60)
+    action_taken: str | None = Field(default=None, max_length=1000)
+
+
+class TemperatureCorrection(BaseModel):
+    temperature: float = Field(ge=-90, le=60)
+    action_taken: str | None = Field(default=None, max_length=1000)
+    reason: str = Field(min_length=5, max_length=1000)
+
+
+# --- Avisos de la bodega (migración 015) ---
+class NoticeCreate(BaseModel):
+    kind: Literal["por_agotarse", "faltante"]
+    message: str = Field(min_length=3, max_length=2000)
+    product_id: int | None = None
+    priority: Literal["normal", "importante"] = "normal"
+
+
+class NoticeAttend(BaseModel):
+    response: str | None = Field(default=None, max_length=2000)
+
+
+class NoticeEscalate(BaseModel):
+    message: str = Field(min_length=3, max_length=2000)

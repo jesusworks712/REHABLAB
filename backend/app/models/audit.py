@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from sqlalchemy import String, BigInteger, ForeignKey, Text
+from sqlalchemy import BigInteger, Enum, ForeignKey, Integer, String, Text
 from sqlalchemy.dialects.postgresql import UUID, JSONB, INET
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -24,4 +24,11 @@ class AuditLog(Base):
     new_values: Mapped[dict | None] = mapped_column(JSONB)
     ip_address: Mapped[str | None] = mapped_column(INET)
     user_agent: Mapped[str | None] = mapped_column(Text)
+    # Mapa de actividad (migración 013): solo interacciones entre personas o roles
+    target_user_id: Mapped[str | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
+    target_role: Mapped[str | None] = mapped_column(
+        Enum("admin", "coordinador", "auxiliar", "compras", "gerencia", "auditor", "bacteriologo", "estadistica",
+             name="user_role", create_type=False))
+    section_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("lab_sections.id"))
+    event_type: Mapped[str | None] = mapped_column(String(30))
     created_at: Mapped[datetime] = mapped_column(default=ahora_utc, index=True)

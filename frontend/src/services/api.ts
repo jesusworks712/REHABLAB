@@ -318,7 +318,7 @@ export async function downloadReport(report: ReportKey, params: ReportParams = {
   return downloadFile(`/reports/${report}`, { ...params, format: 'xlsx' }, `${report}.xlsx`);
 }
 
-/** Descarga cualquier Excel de la API (reportes, órdenes de compra, auditoría). */
+/** Descarga cualquier archivo de la API (reportes, órdenes de compra, auditoría, facturas). */
 export async function downloadFile(url: string, params: Record<string, unknown> = {}, fallbackName = 'archivo.xlsx'): Promise<string> {
   const clean = Object.fromEntries(Object.entries(params).filter(([, v]) => v !== undefined && v !== ''));
   const response = await api.get<Blob>(url, {
@@ -327,7 +327,9 @@ export async function downloadFile(url: string, params: Record<string, unknown> 
     responseType: 'blob',
   });
   const disposition = String(response.headers['content-disposition'] ?? '');
-  const filename = /filename="?([^";]+)"?/.exec(disposition)?.[1] ?? fallbackName;
+  // filename*=UTF-8''… (nombres con tildes) tiene prioridad sobre filename="…"
+  const utf8 = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1];
+  const filename = utf8 ? decodeURIComponent(utf8) : (/filename="?([^";]+)"?/.exec(disposition)?.[1] ?? fallbackName);
   const objectUrl = URL.createObjectURL(response.data);
   const link = document.createElement('a');
   link.href = objectUrl;

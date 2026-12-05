@@ -3,7 +3,7 @@
  */
 
 // --- Auth ---
-export type UserRole = 'admin' | 'coordinador' | 'auxiliar' | 'compras' | 'gerencia' | 'auditor' | 'bacteriologo';
+export type UserRole = 'admin' | 'coordinador' | 'auxiliar' | 'compras' | 'gerencia' | 'auditor' | 'bacteriologo' | 'estadistica';
 
 export interface User {
   id: string;
@@ -55,6 +55,19 @@ export interface Supplier {
 // --- Productos ---
 export type InvimaStatus = 'vigente' | 'por_vencer' | 'vencido' | 'no_aplica';
 
+/** Tipo del formato Kardex del laboratorio (migración 015); null = sin clasificar */
+export type ProductType = 'reactivo' | 'reactivo_auxiliar' | 'control' | 'calibrador' | 'diluyente' | 'solucion_lavado' | 'insumo';
+
+export const PRODUCT_TYPES: { value: ProductType; label: string }[] = [
+  { value: 'reactivo', label: 'Reactivo' },
+  { value: 'reactivo_auxiliar', label: 'Reactivo auxiliar' },
+  { value: 'control', label: 'Control' },
+  { value: 'calibrador', label: 'Calibrador' },
+  { value: 'diluyente', label: 'Diluyente' },
+  { value: 'solucion_lavado', label: 'Solución de lavado' },
+  { value: 'insumo', label: 'Insumo' },
+];
+
 export interface Product {
   id: number;
   internal_code: string | null;
@@ -78,6 +91,8 @@ export interface Product {
   invima_status: InvimaStatus;
   is_reagent: boolean;
   requires_refrigeration: boolean;
+  product_type?: ProductType | null;
+  risk_class?: string | null;
   storage_temperature_min: number | null;
   storage_temperature_max: number | null;
   is_active: boolean;
@@ -133,6 +148,8 @@ export interface ProductInput {
   invima_expiry_date: string | null;
   is_reagent: boolean;
   requires_refrigeration: boolean;
+  product_type?: ProductType | null;
+  risk_class?: string | null;
   storage_temperature_min: number | null;
   storage_temperature_max: number | null;
 }
@@ -175,6 +192,7 @@ export interface Lot {
   received_date: string;
   status: LotStatus;
   certificate_of_analysis: boolean | null;
+  arrival_temperature?: number | null;
   notes: string | null;
   created_at: string;
   product?: { id: number; name: string; internal_code: string | null } | null;
@@ -829,3 +847,6 @@ export interface SupplyConsumptionReport {
 
 export * from './purchasing';
 export * from './lab';
+export * from './enterprise';
+export * from './mapa';
+export * from './bodega';

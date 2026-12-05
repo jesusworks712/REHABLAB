@@ -2,10 +2,11 @@ import { Bar, BarChart, CartesianGrid, LabelList, Line, LineChart, ReferenceLine
 import type { TooltipProps } from 'recharts';
 
 import { formatMonth, formatNumber } from '@/lib/format';
+import { CHART } from '@/lib/chartTheme';
 
 // Una sola serie por gráfica: color primario, sin leyenda (el título la nombra)
-const PRIMARY = '#1d6ef1'; // primary-600
-const AXIS = { fontSize: 12, fill: '#64748b' };
+const PRIMARY = CHART.gain; // primary-600
+const AXIS = { fontSize: 12, fill: CHART.tick };
 
 export interface BarDatum {
   key: string | number;
@@ -35,7 +36,7 @@ export function HorizontalBars({ data, ariaLabel }: { data: BarDatum[]; ariaLabe
     <div style={{ height: Math.max(160, data.length * 36 + 24) }} role="img" aria-label={ariaLabel}>
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={data} layout="vertical" margin={{ top: 4, right: 64, bottom: 4, left: 4 }} barCategoryGap={6}>
-          <CartesianGrid horizontal={false} stroke="#e2e8f0" />
+          <CartesianGrid horizontal={false} stroke={CHART.grid} />
           <XAxis type="number" hide domain={[0, 'dataMax']} />
           <YAxis
             type="category"
@@ -46,9 +47,9 @@ export function HorizontalBars({ data, ariaLabel }: { data: BarDatum[]; ariaLabe
             tickLine={false}
             tickFormatter={(v: string) => (v.length > 26 ? `${v.slice(0, 25)}…` : v)}
           />
-          <Tooltip content={<BarTooltip />} cursor={{ fill: '#f1f5f9' }} />
+          <Tooltip content={<BarTooltip />} cursor={{ fill: CHART.cursor }} />
           <Bar dataKey="value" fill={PRIMARY} radius={[0, 4, 4, 0]} maxBarSize={22}>
-            <LabelList dataKey="display" position="right" style={{ fontSize: 12, fill: '#334155' }} />
+            <LabelList dataKey="display" position="right" style={{ fontSize: 12, fill: CHART.tickStrong }} />
           </Bar>
         </BarChart>
       </ResponsiveContainer>
@@ -82,11 +83,11 @@ export function MarginTrendLine({ data }: { data: MarginPoint[] }) {
     <div className="h-64" role="img" aria-label="Margen porcentual por mes">
       <ResponsiveContainer width="100%" height="100%">
         <LineChart data={data} margin={{ top: 16, right: 24, bottom: 4, left: 0 }}>
-          <CartesianGrid vertical={false} stroke="#e2e8f0" />
+          <CartesianGrid vertical={false} stroke={CHART.grid} />
           <XAxis dataKey="month" tickFormatter={formatMonth} tick={AXIS} axisLine={false} tickLine={false} />
           <YAxis tickFormatter={(v: number) => `${v}%`} tick={AXIS} axisLine={false} tickLine={false} width={48} />
-          <ReferenceLine y={0} stroke="#94a3b8" />
-          <Tooltip content={<LineTooltip />} cursor={{ stroke: '#cbd5e1' }} />
+          <ReferenceLine y={0} stroke={CHART.reference} />
+          <Tooltip content={<LineTooltip />} cursor={{ stroke: CHART.reference }} />
           <Line
             type="monotone"
             dataKey="pct"
@@ -100,13 +101,13 @@ export function MarginTrendLine({ data }: { data: MarginPoint[] }) {
                 cx={props.cx}
                 cy={props.cy}
                 r={props.payload?.alert ? 6 : 4}
-                fill={props.payload?.alert ? '#dc2626' : PRIMARY}
+                fill={props.payload?.alert ? CHART.loss : PRIMARY}
                 stroke="#fff"
                 strokeWidth={2}
               />
             )}
           >
-            <LabelList dataKey="pct" position="top" formatter={(v: number | null) => (v == null ? '' : `${formatNumber(v)}%`)} style={{ fontSize: 12, fill: '#334155' }} />
+            <LabelList dataKey="pct" position="top" formatter={(v: number | null) => (v == null ? '' : `${formatNumber(v)}%`)} style={{ fontSize: 12, fill: CHART.tickStrong }} />
           </Line>
         </LineChart>
       </ResponsiveContainer>

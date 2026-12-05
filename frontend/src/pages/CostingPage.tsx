@@ -79,7 +79,7 @@ export default function CostingPage() {
         ) : (
           <span className={r.margin < 0 ? 'tabular-nums text-danger-700' : 'tabular-nums'}>
             {formatCOP(r.margin)}
-            <span className="block text-xs text-slate-500">{r.margin_pct?.toLocaleString('es-CO', { maximumFractionDigits: 1 })} %</span>
+            <span className="block text-xs text-slate-500">{r.margin_pct?.toLocaleString('es-CO', { maximumFractionDigits: 1 })} %</span>
           </span>
         ),
     },

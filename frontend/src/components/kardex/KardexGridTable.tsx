@@ -1,9 +1,13 @@
+import { Fragment } from 'react';
 import clsx from 'clsx';
 
 import { formatNumber } from '@/lib/format';
 import type { KardexGrid } from '@/types';
 
 const n = (v: number) => (v ? formatNumber(v) : '');
+// Semáforo de lotes del sistema: verde > 90 días, amarillo 30–90, rojo < 30, vencido
+const tono = (d: number) =>
+  d < 0 ? 'bg-red-800 text-white' : d < 30 ? 'bg-danger-100 text-danger-700' : d <= 90 ? 'bg-warning-100 text-warning-700' : 'bg-success-100 text-success-700';
 
 /**
  * Cuadrícula mensual con el formato del Excel del laboratorio: una fila por reactivo,
@@ -36,13 +40,41 @@ export default function KardexGridTable({ grid }: { grid: KardexGrid }) {
           </tr>
         </thead>
         <tbody>
-          {grid.rows.map((r) => (
-            <tr key={r.product_id} className="odd:bg-white even:bg-slate-50/50">
+          {grid.rows.map((r, i) => (
+            <Fragment key={r.product_id}>
+            {/* Bloques como el formato del laboratorio: reactivos, controles, calibradores… */}
+            {r.product_type_label && r.product_type_label !== grid.rows[i - 1]?.product_type_label && (
+              <tr>
+                <th
+                  scope="rowgroup"
+                  colSpan={days.length + 6}
+                  className="sticky left-0 border-b border-slate-200 bg-slate-100 px-3 py-1.5 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-600"
+                >
+                  {r.product_type_label}
+                </th>
+              </tr>
+            )}
+            <tr className="odd:bg-white even:bg-slate-50/50">
               <th scope="row" className="sticky left-0 z-10 border-b border-r border-slate-200 bg-inherit px-3 py-1.5 text-left font-medium text-slate-900">
                 <span className="block">{r.product_name}</span>
                 <span className="block font-normal text-slate-500">
-                  {[r.internal_code, r.unit, r.section].filter(Boolean).join(' · ')}
+                  {[r.brand, r.presentation, r.unit, r.risk_class && `riesgo ${r.risk_class}`].filter(Boolean).join(' · ') ||
+                    [r.internal_code, r.unit, r.section].filter(Boolean).join(' · ')}
                 </span>
+                {!!r.lots?.length && (
+                  <span className="mt-1 flex flex-wrap gap-1 font-normal">
+                    {r.lots.slice(0, 3).map((l) => (
+                      <span
+                        key={l.lot_id}
+                        className={clsx('rounded px-1.5 py-0.5 text-[10px] tabular-nums', tono(l.days_to_expiry))}
+                        title={`Lote ${l.lot_number}: vence ${l.expiry_date} (${l.days_to_expiry} días); en su poder ≈ ${formatNumber(l.quantity)}`}
+                      >
+                        {l.lot_number} · {l.days_to_expiry < 0 ? 'vencido' : `${l.days_to_expiry} d`}
+                      </span>
+                    ))}
+                    {r.lots.length > 3 && <span className="text-[10px] text-slate-500">+{r.lots.length - 3}</span>}
+                  </span>
+                )}
               </th>
               <td className="border-b border-r border-slate-200 px-2 text-right tabular-nums">{formatNumber(r.opening_balance)}</td>
               {r.days.map((d) => (
@@ -64,6 +96,7 @@ export default function KardexGridTable({ grid }: { grid: KardexGrid }) {
                 {formatNumber(r.closing_balance)}
               </td>
             </tr>
+            </Fragment>
           ))}
           {!grid.rows.length && (
             <tr>
@@ -83,7 +116,7 @@ export default function KardexGridTable({ grid }: { grid: KardexGrid }) {
         </tbody>
       </table>
       <p className="border-t border-slate-200 px-3 py-2 text-[11px] text-slate-500">
-        <span className="text-success-700">+ ingreso</span> · − salida (consumo) · <span className="text-primary-700">↩ devolución</span> · Saldo final = inicial + ingresos − salidas − devoluciones
+        <span className="text-success-700">+ ingreso</span> · − salida (consumo) · <span className="text-primary-700">↩ devolución</span> · Saldo final = inicial + ingresos − salidas − devoluciones · Lotes en su poder estimados (lo que sale se descuenta del que vence primero)
       </p>
     </div>
   );

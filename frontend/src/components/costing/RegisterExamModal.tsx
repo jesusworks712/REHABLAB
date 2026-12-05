@@ -23,7 +23,7 @@ export default function RegisterExamModal({ open, onClose, procedure }: Register
   const [contractId, setContractId] = useState('');
   const [patient, setPatient] = useState('');
   const [notes, setNotes] = useState('');
-  const { data: contracts = [] } = useActiveContracts();
+  const { data: contracts = [] } = useActiveContracts(open);
   const register = useRegisterExam();
 
   useEffect(() => {

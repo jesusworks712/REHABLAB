@@ -125,6 +125,10 @@ if exist "%ROOT%\backend\.env" (
     call :fail "El archivo backend\.env no tiene DATABASE_URL" "Agregue la línea DATABASE_URL=postgresql+asyncpg://vitalab:CLAVE@localhost:5432/vitalab_db"
   ) else (
     call :ok "Archivo .env encontrado"
+    REM Sin SECRET_KEY propia, cualquiera que conozca el valor por defecto (esta en el codigo)
+    REM puede fabricar una sesion de administrador desde la red del laboratorio.
+    findstr /r /c:"^SECRET_KEY=..........." "%ROOT%\backend\.env" | findstr /v /c:"CHANGE-THIS" /c:"PEGUE_AQUI" >nul
+    if errorlevel 1 call :warn "La SECRET_KEY del .env es la de ejemplo o falta" "Genere una propia (docs\INSTALACION.md, seccion 5) antes de usar datos reales."
   )
 ) else (
   call :fail "Falta el archivo backend\.env" "En la carpeta backend ejecute:  copy .env.example .env" "Luego ajuste DATABASE_URL y SECRET_KEY (vea docs\INSTALACION.md)."

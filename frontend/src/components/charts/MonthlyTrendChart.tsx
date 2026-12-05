@@ -3,10 +3,11 @@ import type { TooltipProps } from 'recharts';
 
 import { formatCOP, formatCOPCompact, formatMonth, formatNumber } from '@/lib/format';
 import type { MonthPoint } from '@/types';
+import { CHART } from '@/lib/chartTheme';
 
 type Metric = 'exams' | 'margin';
 
-const LINE = '#338dfc'; // accent — una sola serie, sin leyenda
+const LINE = CHART.series; // accent — una sola serie, sin leyenda
 
 function makeTooltip(metric: Metric) {
   return function ChartTooltip({ active, payload }: TooltipProps<number, string>) {
@@ -36,7 +37,7 @@ export function MonthlyTrendTable({ data, metric }: { data: MonthPoint[]; metric
   return (
     <table className="w-full text-sm">
       <thead>
-        <tr className="border-b border-slate-200 text-left text-xs uppercase tracking-wide text-slate-500">
+        <tr className="border-b border-slate-200 text-left text-xs text-slate-600">
           <th className="py-2">Mes</th>
           <th className="py-2 text-right">Exámenes</th>
           {metric === 'margin' && (
@@ -75,25 +76,25 @@ export default function MonthlyTrendChart({ data, metric }: { data: MonthPoint[]
     <div className="h-64" role="img" aria-label={metric === 'exams' ? 'Exámenes por mes' : 'Margen por mes'}>
       <ResponsiveContainer width="100%" height="100%">
         <LineChart data={data} margin={{ top: 8, right: 16, bottom: 4, left: 8 }}>
-          <CartesianGrid vertical={false} stroke="#e2e8f0" />
+          <CartesianGrid vertical={false} stroke={CHART.grid} />
           <XAxis
             dataKey="month"
             tickFormatter={formatMonth}
-            tick={{ fontSize: 12, fill: '#64748b' }}
+            tick={{ fontSize: 12, fill: CHART.tick }}
             axisLine={false}
             tickLine={false}
             interval="preserveStartEnd"
           />
           <YAxis
             tickFormatter={metric === 'exams' ? (v: number) => formatNumber(v) : formatCOPCompact}
-            tick={{ fontSize: 12, fill: '#64748b' }}
+            tick={{ fontSize: 12, fill: CHART.tick }}
             axisLine={false}
             tickLine={false}
             width={metric === 'exams' ? 40 : 64}
             allowDecimals={false}
           />
-          {(hasNegative || metric === 'margin') && <ReferenceLine y={0} stroke="#94a3b8" />}
-          <Tooltip content={<ChartTooltip />} cursor={{ stroke: '#94a3b8', strokeDasharray: '4 4' }} />
+          {(hasNegative || metric === 'margin') && <ReferenceLine y={0} stroke={CHART.reference} />}
+          <Tooltip content={<ChartTooltip />} cursor={{ stroke: CHART.reference, strokeDasharray: '4 4' }} />
           <Line
             type="monotone"
             dataKey={metric}

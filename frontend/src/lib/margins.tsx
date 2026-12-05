@@ -2,7 +2,7 @@ import Badge from '@/components/ui/Badge';
 import type { BadgeTone } from '@/components/ui/Badge';
 import { formatNumber } from '@/lib/format';
 
-/** Semáforo de margen: verde > 20 %, amarillo 0–20 %, rojo negativo. */
+/** Semáforo de margen: verde > 20 %, amarillo 0–20 %, rojo negativo. */
 export function marginTone(pct: number | null | undefined): BadgeTone {
   if (pct == null) return 'neutral';
   if (pct < 0) return 'danger';
