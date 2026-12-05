@@ -1,0 +1,217 @@
+"""Avisos entre roles de la bodega (migración 015).
+
+Entrevista a Jair (dic. 2026):
+- «Los bacteriólogos me informan verbalmente» cuando algo se acaba → aviso «por_agotarse» del
+  bacteriólogo a la bodega.
+- Cuando algo hace falta «se le informa directamente a la doctora Pilar y de ahí a Elizabeth» →
+  aviso «faltante» de la bodega a coordinación y estadística (importante). Jair puede escalar un
+  aviso del bacteriólogo y queda enlazado (parent_id).
+- La factura «se entrega a contabilidad con copia a … Elizabeth» → al subirla se crea un aviso
+  «factura» para estadística y coordinación.
+Un aviso no mueve inventario ni crea pedidos: quien lo recibe lo marca atendido con su respuesta.
+"""
+
+import uuid
+
+from sqlalchemy import or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.lab import PurchaseInvoice, SupplyNotice
+from app.models.product import LabSection, MeasurementUnit, Product
+from app.models.purchase import PurchaseOrder
+from app.models.user import User
+from app.schemas.lab import NoticeCreate
+from app.services.audit_service import nombre_usuario, registrar_auditoria
+from app.services.exceptions import BusinessRuleError, ConflictError, NotFoundError, PermissionDeniedError
+from app.services.kardex_service import secciones_de
+from app.services.lot_service import existencias_por_producto
+from app.utils.dates import ahora_utc, hoy_bogota
+
+# Destino fijo por tipo de aviso (no se escoge a mano: así llega siempre a quien corresponde)
+DESTINOS: dict[str, tuple[str, ...]] = {
+    "por_agotarse": ("auxiliar",),
+    "faltante": ("coordinador", "estadistica"),
+    "factura": ("estadistica", "coordinador"),
+}
+QUIEN_CREA: dict[str, tuple[str, ...]] = {
+    "por_agotarse": ("admin", "coordinador", "bacteriologo"),
+    "faltante": ("admin", "coordinador", "auxiliar"),
+}
+ETIQUETAS = {"por_agotarse": "se está acabando", "faltante": "hace falta pedir", "factura": "factura recibida", "otro": "aviso"}
+
+
+def _puede_atender(n: SupplyNotice, actor: User) -> bool:
+    return n.status == "abierto" and (actor.role == "admin" or actor.role in (n.target_roles or []))
+
+
+def _visible(actor: User):
+    if actor.role == "admin":
+        return True
+    return or_(SupplyNotice.target_roles.any(actor.role), SupplyNotice.created_by == actor.id)
+
+
+async def _filas(db: AsyncSession, avisos: list[SupplyNotice], actor: User) -> list[dict]:
+    if not avisos:
+        return []
+    uids = {u for n in avisos for u in (n.created_by, n.attended_by) if u}
+    usuarios = {u.id: u for u in (await db.scalars(select(User).where(User.id.in_(uids)))).all()}
+    pids = {n.product_id for n in avisos if n.product_id}
+    productos, stock = {}, {}
+    if pids:
+        productos = {r.id: r for r in (await db.execute(
+            select(Product.id, Product.name, Product.internal_code, MeasurementUnit.abbreviation.label("unit"))
+            .outerjoin(MeasurementUnit, MeasurementUnit.id == Product.unit_id).where(Product.id.in_(pids))
+        )).all()}
+        ex = existencias_por_producto(hoy_bogota())
+        stock = {r.product_id: r for r in (await db.execute(select(ex).where(ex.c.product_id.in_(pids)))).all()}
+    secciones = {}
+    sids = {n.section_id for n in avisos if n.section_id}
+    if sids:
+        secciones = dict((await db.execute(select(LabSection.id, LabSection.name).where(LabSection.id.in_(sids)))).all())
+    oids = {n.purchase_order_id for n in avisos if n.purchase_order_id}
+    pedidos = dict((await db.execute(select(PurchaseOrder.id, PurchaseOrder.order_number)
+                                     .where(PurchaseOrder.id.in_(oids)))).all()) if oids else {}
+    iids = {n.invoice_id for n in avisos if n.invoice_id}
+    facturas = {r.id: r for r in (await db.execute(
+        select(PurchaseInvoice.id, PurchaseInvoice.file_name, PurchaseInvoice.invoice_number)
+        .where(PurchaseInvoice.id.in_(iids)))).all()} if iids else {}
+
+    out = []
+    for n in avisos:
+        autor = usuarios.get(n.created_by)
+        p = productos.get(n.product_id)
+        s = stock.get(n.product_id)
+        f = facturas.get(n.invoice_id)
+        out.append({
+            "id": n.id, "kind": n.kind, "priority": n.priority, "target_roles": list(n.target_roles or []),
+            "message": n.message, "status": n.status, "parent_id": n.parent_id,
+            "product_id": n.product_id, "product_name": p.name if p else None, "unit": p.unit if p else None,
+            "useful_stock": float(s.useful) if s is not None and s.useful is not None else (0.0 if p else None),
+            "section_id": n.section_id, "section": secciones.get(n.section_id),
+            "purchase_order_id": n.purchase_order_id, "order_number": pedidos.get(n.purchase_order_id),
+            "invoice_id": n.invoice_id, "invoice_file": f.file_name if f else None,
+            "invoice_number": f.invoice_number if f else None,
+            "created_by_id": str(n.created_by), "created_by": autor.full_name if autor else None,
+            "created_by_role": autor.role if autor else None, "created_at": n.created_at,
+            "attended_by": usuarios[n.attended_by].full_name if n.attended_by in usuarios else None,
+            "attended_at": n.attended_at, "response": n.response,
+            "can_attend": _puede_atender(n, actor),
+            "can_escalate": n.kind == "por_agotarse" and _puede_atender(n, actor) and actor.role in QUIEN_CREA["faltante"],
+        })
+    return out
+
+
+async def listar(db: AsyncSession, actor: User, status: str | None = None, box: str = "recibidos") -> list[dict]:
+    q = select(SupplyNotice).where(_visible(actor))
+    if box == "recibidos" and actor.role != "admin":
+        q = q.where(SupplyNotice.target_roles.any(actor.role))
+    elif box == "enviados":
+        q = q.where(SupplyNotice.created_by == actor.id)
+    if status:
+        q = q.where(SupplyNotice.status == status)
+    # abiertos e importantes primero, luego lo más reciente
+    q = q.order_by((SupplyNotice.status == "abierto").desc(), (SupplyNotice.priority == "importante").desc(),
+                   SupplyNotice.created_at.desc()).limit(300)
+    return await _filas(db, list((await db.scalars(q)).all()), actor)
+
+
+async def abiertos(db: AsyncSession, actor: User) -> dict:
+    q = select(SupplyNotice.priority).where(SupplyNotice.status == "abierto")
+    if actor.role != "admin":
+        q = q.where(SupplyNotice.target_roles.any(actor.role))
+    pr = (await db.scalars(q)).all()
+    return {"open": len(pr), "important": sum(1 for p in pr if p == "importante")}
+
+
+async def _crear(db: AsyncSession, *, kind: str, message: str, user_id: uuid.UUID, priority: str = "normal",
+                 product_id: int | None = None, section_id: int | None = None, purchase_order_id: int | None = None,
+                 invoice_id: int | None = None, parent_id: int | None = None) -> SupplyNotice:
+    n = SupplyNotice(kind=kind, priority=priority, target_roles=list(DESTINOS[kind]), message=message.strip(),
+                     product_id=product_id, section_id=section_id, purchase_order_id=purchase_order_id,
+                     invoice_id=invoice_id, parent_id=parent_id, created_by=user_id)
+    db.add(n)
+    await db.flush()
+    return n
+
+
+async def crear(db: AsyncSession, data: NoticeCreate, actor: User) -> dict:
+    if actor.role not in QUIEN_CREA.get(data.kind, ()):
+        raise PermissionDeniedError("Tu rol no puede enviar este tipo de aviso")
+    producto = None
+    if data.product_id:
+        producto = await db.get(Product, data.product_id)
+        if producto is None or not producto.is_active:
+            raise NotFoundError("Producto no encontrado o inactivo")
+    seccion = producto.section_id if producto else None
+    if actor.role == "bacteriologo":
+        mias = await secciones_de(db, actor.id)
+        ids = [s["id"] for s in mias]
+        if producto and producto.section_id not in ids:
+            raise BusinessRuleError(f"«{producto.name}» no es de tus secciones")
+        seccion = seccion or next((s["id"] for s in mias if s.get("is_primary")), ids[0] if ids else None)
+    prioridad = "importante" if data.kind == "faltante" else data.priority
+    n = await _crear(db, kind=data.kind, message=data.message, user_id=actor.id, priority=prioridad,
+                     product_id=data.product_id, section_id=seccion)
+    destino = " y ".join(DESTINOS[data.kind])
+    await registrar_auditoria(
+        db, user_id=actor.id, action="notify", entity_type="supply_notice", entity_id=n.id,
+        new_values={"tipo": data.kind, "producto": producto.name if producto else None, "mensaje": n.message},
+        description=(f"{actor.full_name} avisó a {destino} que {ETIQUETAS[data.kind]}"
+                     + (f": «{producto.name}»" if producto else "") + f". {n.message}"),
+        section_id=seccion,
+    )
+    return (await _filas(db, [n], actor))[0]
+
+
+async def crear_factura(db: AsyncSession, invoice: PurchaseInvoice, order_number: str | None, user_id: uuid.UUID) -> None:
+    """Aviso automático al subir una factura (lo llama invoice_service)."""
+    quien = await nombre_usuario(db, user_id)
+    msg = (f"{quien} subió la factura {invoice.invoice_number or invoice.file_name}"
+           + (f" del pedido {order_number}" if order_number else "") + (f". Nota: {invoice.notes}" if invoice.notes else "."))
+    await _crear(db, kind="factura", message=msg, user_id=user_id, purchase_order_id=invoice.purchase_order_id,
+                 invoice_id=invoice.id)
+
+
+async def _abierto(db: AsyncSession, notice_id: int, actor: User) -> SupplyNotice:
+    n = await db.get(SupplyNotice, notice_id)
+    if n is None:
+        raise NotFoundError("Aviso no encontrado")
+    if n.status != "abierto":
+        raise ConflictError("El aviso ya fue atendido")
+    if not _puede_atender(n, actor):
+        raise PermissionDeniedError("Este aviso no es para tu rol")
+    return n
+
+
+async def atender(db: AsyncSession, notice_id: int, response: str | None, actor: User) -> dict:
+    n = await _abierto(db, notice_id, actor)
+    n.status, n.attended_by, n.attended_at = "atendido", actor.id, ahora_utc()
+    n.response = (response or "").strip() or None
+    await db.flush()
+    await registrar_auditoria(
+        db, user_id=actor.id, action="attend", entity_type="supply_notice", entity_id=n.id,
+        new_values={"respuesta": n.response},
+        description=f"{actor.full_name} atendió el aviso #{n.id} ({ETIQUETAS.get(n.kind, n.kind)})"
+                    + (f": {n.response}" if n.response else ""),
+        section_id=n.section_id,
+    )
+    return (await _filas(db, [n], actor))[0]
+
+
+async def escalar(db: AsyncSession, notice_id: int, message: str, actor: User) -> dict:
+    """La bodega pasa a coordinación y estadística un «se está acabando» del bacteriólogo."""
+    n = await _abierto(db, notice_id, actor)
+    if n.kind != "por_agotarse" or actor.role not in QUIEN_CREA["faltante"]:
+        raise BusinessRuleError("Solo la bodega escala un aviso de «se está acabando»")
+    nuevo = await _crear(db, kind="faltante", message=message, user_id=actor.id, priority="importante",
+                         product_id=n.product_id, section_id=n.section_id, parent_id=n.id)
+    n.status, n.attended_by, n.attended_at = "atendido", actor.id, ahora_utc()
+    n.response = "Pasado a coordinación y estadística para pedir"
+    await db.flush()
+    await registrar_auditoria(
+        db, user_id=actor.id, action="notify", entity_type="supply_notice", entity_id=nuevo.id,
+        new_values={"tipo": "faltante", "de_aviso": n.id, "mensaje": nuevo.message},
+        description=f"{actor.full_name} pasó a coordinación y estadística el aviso #{n.id}: {nuevo.message}",
+        section_id=n.section_id,
+    )
+    return (await _filas(db, [nuevo], actor))[0]

@@ -8,7 +8,7 @@ import type { AlertSeverity, InvimaStatus, LotStatus } from '@/types';
 
 export type BadgeTone = 'success' | 'warning' | 'high' | 'danger' | 'expired' | 'info' | 'neutral';
 
-// Fondo del color al 10 % y texto del mismo color (tono oscuro para que se lea bien sobre blanco)
+// Fondo del color al 10 % y texto del mismo color (tono oscuro para que se lea bien sobre blanco)
 const tones: Record<BadgeTone, string> = {
   success: 'bg-success-500/10 text-success-700 ring-success-500/20',
   warning: 'bg-warning-500/10 text-warning-700 ring-warning-500/20',

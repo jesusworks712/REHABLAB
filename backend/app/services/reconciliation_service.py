@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.inventory import InventoryMovement
 from app.models.lab import AccountingPeriod, MonthlyReconciliation
 from app.models.lot import Lot
-from app.models.procedure import Procedure, ProcedureRecipe
+from app.models.procedure import ProcedureRecipe
 from app.models.product import LabSection, MeasurementUnit, Product
 from app.models.user import User
 from app.schemas.lab import JustifyIn

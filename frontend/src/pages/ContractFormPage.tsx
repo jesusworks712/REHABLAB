@@ -14,6 +14,7 @@ import type { FieldErrors } from '@/lib/forms';
 import { todayBogota } from '@/lib/format';
 import { CONTRACT_STATUS } from '@/lib/contracts';
 import type { ContractStatus } from '@/types';
+import { PageSkeleton } from '@/components/ui/Skeleton';
 
 type Field =
   | 'entity_name'
@@ -122,9 +123,7 @@ export default function ContractFormPage() {
 
   if (isEdit && contract.isLoading) {
     return (
-      <div className="flex items-center justify-center py-20 text-slate-500">
-        <Loader2 className="mr-2 h-5 w-5 animate-spin text-primary-500" aria-hidden /> Cargando…
-      </div>
+      <PageSkeleton label="Cargando…" />
     );
   }
 

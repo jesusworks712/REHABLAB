@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import clsx from 'clsx';
-import { AlertTriangle, ArrowLeft, Clock, History, Loader2, Mail, Package, Pencil, Phone, Plus, ShoppingCart, Trash2 } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Clock, History, Mail, Package, Pencil, Phone, Plus, ShoppingCart, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 
 import { IncidentModal, ResolveIncidentModal, SupplierProductModal } from '@/components/suppliers/SupplierModals';
 import Badge, { ActiveBadge } from '@/components/ui/Badge';
+import ConfirmModal from '@/components/ui/ConfirmModal';
 import DataTable from '@/components/ui/DataTable';
 import type { Column } from '@/components/ui/DataTable';
 import KPICard from '@/components/ui/KPICard';
@@ -16,6 +17,7 @@ import { formatCOP, formatDate, formatDateTime } from '@/lib/format';
 import { canAuditCategory, permissions } from '@/lib/permissions';
 import { IncidentSeverityBadge, OrderStatusBadge, RatingBadge, incidentTypeLabel } from '@/lib/purchasing';
 import type { SupplierDetail, SupplierIncident, SupplierOrderRow, SupplierProduct } from '@/types';
+import { PageSkeleton } from '@/components/ui/Skeleton';
 
 type Tab = 'productos' | 'pedidos' | 'incidentes';
 
@@ -28,9 +30,7 @@ export default function SupplierDetailPage() {
 
   if (supplier.isLoading) {
     return (
-      <div className="flex items-center justify-center py-20 text-slate-500">
-        <Loader2 className="mr-2 h-5 w-5 animate-spin text-primary-500" aria-hidden /> Cargando…
-      </div>
+      <PageSkeleton label="Cargando…" />
     );
   }
   if (!supplier.data) {
@@ -143,12 +143,13 @@ export default function SupplierDetailPage() {
 function ProductsTab({ supplier, canEdit }: { supplier: SupplierDetail; canEdit: boolean }) {
   const { remove } = useSupplierProduct(supplier.id);
   const [modal, setModal] = useState<{ open: boolean; editing: SupplierProduct | null }>({ open: false, editing: null });
+  const [toRemove, setToRemove] = useState<SupplierProduct | null>(null);
 
   const quitar = async (p: SupplierProduct) => {
-    if (!window.confirm(`¿Quitar «${p.product_name}» del catálogo de ${supplier.business_name}?`)) return;
     try {
       await remove.mutateAsync(p.product_id);
       toast.success('Producto quitado del catálogo');
+      setToRemove(null);
     } catch (error) {
       toast.error(getErrorMessage(error, 'No se pudo quitar'));
     }
@@ -187,7 +188,7 @@ function ProductsTab({ supplier, canEdit }: { supplier: SupplierDetail; canEdit:
                 <button type="button" className="btn-ghost px-2" onClick={() => setModal({ open: true, editing: p })} aria-label={`Editar ${p.product_name}`}>
                   <Pencil className="h-4 w-4" aria-hidden />
                 </button>
-                <button type="button" className="btn-ghost px-2 text-danger-700" onClick={() => quitar(p)} aria-label={`Quitar ${p.product_name}`}>
+                <button type="button" className="btn-ghost px-2 text-danger-700" onClick={() => setToRemove(p)} aria-label={`Quitar ${p.product_name}`}>
                   <Trash2 className="h-4 w-4" aria-hidden />
                 </button>
               </div>
@@ -220,6 +221,21 @@ function ProductsTab({ supplier, canEdit }: { supplier: SupplierDetail; canEdit:
         onClose={() => setModal({ open: false, editing: null })}
         supplierId={supplier.id}
         existingIds={supplier.products.map((p) => p.product_id)}
+      />
+      <ConfirmModal
+        open={!!toRemove}
+        title="Quitar producto del catálogo"
+        message={
+          <>
+            «{toRemove?.product_name}» dejará de estar en el catálogo de {supplier.business_name}. Los pedidos ya hechos no cambian, pero
+            los nuevos pedidos a este proveedor no podrán incluirlo.
+          </>
+        }
+        confirmLabel="Quitar del catálogo"
+        danger
+        busy={remove.isPending}
+        onConfirm={() => toRemove && quitar(toRemove)}
+        onClose={() => setToRemove(null)}
       />
     </>
   );
@@ -274,7 +290,7 @@ function IncidentsTab({ supplier }: { supplier: SupplierDetail }) {
       ) : (
         <ul className="space-y-3">
           {supplier.incidents.map((i) => (
-            <li key={i.id} className={clsx('card p-4', !i.resolved_at && 'border-l-4 border-l-warning-500')}>
+            <li key={i.id} className={clsx('rounded-xl border p-4 shadow-card', i.resolved_at ? 'border-line bg-white' : 'border-warning-500/40 bg-warning-50/60')}>
               <div className="flex flex-wrap items-center gap-2">
                 <IncidentSeverityBadge severity={i.severity} />
                 <span className="font-medium text-slate-900">{incidentTypeLabel(i)}</span>

@@ -3,13 +3,14 @@ import type { TooltipProps } from 'recharts';
 
 import { formatCOP, formatNumber } from '@/lib/format';
 import type { CostDistribution } from '@/types';
+import { CHART, COST_SERIES } from '@/lib/chartTheme';
 
 // Paleta categórica validada (scripts/validate_palette.js): azul, naranja, aguamarina.
 // Contraste < 3:1 en dos tonos → siempre con etiqueta de % y leyenda con texto.
 const PARTS = [
-  { key: 'direct', label: 'Insumos directos', color: '#257de0' },
-  { key: 'labor', label: 'Mano de obra', color: '#f47230' },
-  { key: 'overhead', label: 'Costos indirectos', color: '#00b894' },
+  { key: 'direct', label: 'Insumos directos', color: COST_SERIES.direct },
+  { key: 'labor', label: 'Mano de obra', color: COST_SERIES.labor },
+  { key: 'overhead', label: 'Costos indirectos', color: COST_SERIES.overhead },
 ] as const;
 
 interface Slice {
@@ -30,7 +31,7 @@ function ChartTooltip({ active, payload }: TooltipProps<number, string>) {
     <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm shadow-md">
       <p className="font-medium text-slate-900">{s.label}</p>
       <p className="tabular-nums text-slate-700">
-        {formatCOP(s.value)} · {formatNumber(s.pct)} %
+        {formatCOP(s.value)} · {formatNumber(s.pct)} %
       </p>
     </div>
   );
@@ -41,7 +42,7 @@ export function CostDistributionTable({ data }: { data: CostDistribution }) {
   return (
     <table className="w-full text-sm">
       <thead>
-        <tr className="border-b border-slate-200 text-left text-xs uppercase tracking-wide text-slate-500">
+        <tr className="border-b border-slate-200 text-left text-xs text-slate-600">
           <th className="py-2">Componente</th>
           <th className="py-2 text-right">Por examen</th>
           <th className="py-2 text-right">%</th>
@@ -52,13 +53,13 @@ export function CostDistributionTable({ data }: { data: CostDistribution }) {
           <tr key={s.label} className="border-b border-slate-100">
             <td className="py-2">{s.label}</td>
             <td className="py-2 text-right tabular-nums">{formatCOP(s.value)}</td>
-            <td className="py-2 text-right tabular-nums">{formatNumber(s.pct)} %</td>
+            <td className="py-2 text-right tabular-nums">{formatNumber(s.pct)} %</td>
           </tr>
         ))}
         <tr className="font-semibold">
           <td className="py-2">Costo total</td>
           <td className="py-2 text-right tabular-nums">{formatCOP(total)}</td>
-          <td className="py-2 text-right">100 %</td>
+          <td className="py-2 text-right">100 %</td>
         </tr>
       </tbody>
     </table>
@@ -80,7 +81,7 @@ export default function CostDistributionChart({ data }: { data: CostDistribution
               nameKey="label"
               innerRadius="58%"
               outerRadius="92%"
-              stroke="#ffffff"
+              stroke={CHART.gap}
               strokeWidth={2}
               isAnimationActive={false}
             >
@@ -104,7 +105,7 @@ export default function CostDistributionChart({ data }: { data: CostDistribution
             <span className="h-3 w-3 shrink-0 rounded-sm" style={{ backgroundColor: s.color }} aria-hidden />
             <span className="flex-1 text-slate-700">{s.label}</span>
             <span className="tabular-nums text-slate-500">{formatCOP(s.value)}</span>
-            <span className="w-14 text-right font-semibold tabular-nums text-slate-900">{formatNumber(s.pct)} %</span>
+            <span className="w-14 text-right font-semibold tabular-nums text-slate-900">{formatNumber(s.pct)} %</span>
           </li>
         ))}
       </ul>

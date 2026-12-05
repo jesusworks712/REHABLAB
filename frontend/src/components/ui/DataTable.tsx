@@ -4,6 +4,7 @@ import clsx from 'clsx';
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Inbox, Loader2 } from 'lucide-react';
 
 import SearchInput from './SearchInput';
+import { SkeletonRows } from './Skeleton';
 
 export interface Column<T> {
   key: string;
@@ -167,7 +168,7 @@ export default function DataTable<T>({
                     scope="col"
                     aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}
                     className={clsx(
-                      'whitespace-nowrap px-4 py-3 text-xs font-semibold uppercase tracking-wider text-muted',
+                      'whitespace-nowrap px-4 py-3 text-xs font-semibold text-slate-600',
                       alignClass[col.align ?? 'left'],
                       col.hideOnMobile && 'hidden md:table-cell',
                     )}
@@ -176,7 +177,7 @@ export default function DataTable<T>({
                       <button
                         type="button"
                         onClick={() => toggleSort(col.key)}
-                        className="inline-flex items-center gap-1 uppercase hover:text-slate-800"
+                        className="-mx-1 inline-flex items-center gap-1 rounded px-1 hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50"
                       >
                         {col.header}
                         <SortIcon className={clsx('h-3.5 w-3.5', !active && 'opacity-40')} aria-hidden />
@@ -191,12 +192,7 @@ export default function DataTable<T>({
           </thead>
           <tbody className="divide-y divide-slate-100 bg-white">
             {loading && !data ? (
-              <tr>
-                <td colSpan={columns.length} className="px-4 py-12 text-center text-slate-500">
-                  <Loader2 className="mx-auto mb-2 h-6 w-6 animate-spin text-primary-500" aria-hidden />
-                  Cargando…
-                </td>
-              </tr>
+              <SkeletonRows columns={columns.length} />
             ) : visibleRows.length === 0 ? (
               <tr>
                 <td colSpan={columns.length} className="px-4 py-12 text-center text-slate-500">

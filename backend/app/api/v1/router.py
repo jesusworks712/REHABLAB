@@ -9,12 +9,12 @@ from fastapi import Depends
 
 from app.api.deps import sin_bacteriologo
 from app.api.v1.endpoints import (
-    alerts, audit, auth, bulk_import, catalogs, contracts, costing, dashboard, equipment, inventory, kardex, lots,
-    periods, procedure_logs, procedures, production, products, purchase_orders, reconciliation, reports, suppliers,
-    transfers, users,
+    alerts, audit, auth, bulk_import, catalogs, contracts, costing, dashboard, enterprise, equipment, inventory,
+    kardex, lots, mapa, periods, physical_counts, procedure_logs, procedures, production, products, purchase_orders,
+    invoices, notices, reagent_requests, reconciliation, reports, suppliers, temperatures, transfers, users,
 )
 
-# El bacteriólogo solo usa /auth y /kardex: el resto de módulos le responde 403
+# El bacteriólogo solo usa /auth, /kardex, /requests (sus solicitudes a la bodega) y /notices (avisos): el resto le responde 403
 _SIN_BACT = [Depends(sin_bacteriologo)]
 
 api_router = APIRouter()
@@ -35,10 +35,17 @@ api_router.include_router(suppliers.router, prefix="/suppliers", tags=["Proveedo
 api_router.include_router(purchase_orders.router, prefix="/purchase-orders", tags=["Pedidos de compra"], dependencies=_SIN_BACT)
 api_router.include_router(audit.router, prefix="/audit", tags=["Auditoría"], dependencies=_SIN_BACT)
 api_router.include_router(kardex.router, prefix="/kardex", tags=["Kardex del bacteriólogo"])
+api_router.include_router(reagent_requests.router, prefix="/requests", tags=["Solicitudes a la bodega"])
+api_router.include_router(temperatures.router, prefix="/temperatures", tags=["Temperaturas de neveras"], dependencies=_SIN_BACT)
+api_router.include_router(notices.router, prefix="/notices", tags=["Avisos de la bodega"])
+api_router.include_router(invoices.router, prefix="/invoices", tags=["Facturas"], dependencies=_SIN_BACT)
 api_router.include_router(periods.router, prefix="/periods", tags=["Períodos"], dependencies=_SIN_BACT)
 api_router.include_router(production.router, prefix="/production", tags=["Producción y estadística"], dependencies=_SIN_BACT)
+api_router.include_router(enterprise.router, prefix="/enterprise", tags=["Enterprise"], dependencies=_SIN_BACT)
 api_router.include_router(reconciliation.router, prefix="/reconciliation", tags=["Conciliación"], dependencies=_SIN_BACT)
 api_router.include_router(transfers.router, prefix="/transfers", tags=["Traslados"], dependencies=_SIN_BACT)
+api_router.include_router(mapa.router, prefix="/mapa", tags=["Mapa del sistema"], dependencies=_SIN_BACT)
+api_router.include_router(physical_counts.router, prefix="/physical-counts", tags=["Conteo físico"], dependencies=_SIN_BACT)
 api_router.include_router(equipment.router, prefix="/equipment", tags=["Equipos"], dependencies=_SIN_BACT)
 api_router.include_router(bulk_import.router, prefix="/bulk", tags=["Carga masiva"], dependencies=_SIN_BACT)
 api_router.include_router(users.router, prefix="/users", tags=["Usuarios"], dependencies=_SIN_BACT)

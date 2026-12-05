@@ -1,4 +1,4 @@
-"""Carga masiva desde Excel: productos, procedimientos y recetas (vista previa + confirmación)."""
+"""Carga masiva desde Excel: productos, procedimientos, recetas y stock inicial (vista previa + confirmación)."""
 
 from typing import Literal
 
@@ -13,7 +13,7 @@ from app.services import bulk_import_service
 
 router = APIRouter()
 editor = require_roles(*ROLES_ESCRITURA_CATALOGO)
-Tipo = Literal["products", "procedures", "recipes"]
+Tipo = Literal["products", "procedures", "recipes", "lots"]
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
@@ -44,6 +44,14 @@ async def recipes(
     confirm: bool = Form(False), file: UploadFile = File(...), db: AsyncSession = Depends(get_db), user: User = Depends(editor)
 ):
     return await _cargar("recipes", confirm, file, db, user)
+
+
+@router.post("/lots")
+async def lots(
+    confirm: bool = Form(False), file: UploadFile = File(...), db: AsyncSession = Depends(get_db), user: User = Depends(editor)
+):
+    """Stock inicial: un lote por fila con su saldo; crea el lote y su movimiento de entrada."""
+    return await _cargar("lots", confirm, file, db, user)
 
 
 @router.get("/template/{tipo}", dependencies=[Depends(editor)])

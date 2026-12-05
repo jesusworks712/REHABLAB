@@ -11,7 +11,9 @@ import { useCreateProduct, useProduct, useSections, useUnits, useUpdateProduct }
 import { getErrorMessage } from '@/lib/errors';
 import { emptyToNull, numberToText, parseDecimal } from '@/lib/forms';
 import type { FieldErrors } from '@/lib/forms';
-import type { Product, ProductInput } from '@/types';
+import { PRODUCT_TYPES } from '@/types';
+import type { Product, ProductInput, ProductType } from '@/types';
+import { PageSkeleton } from '@/components/ui/Skeleton';
 
 type Field =
   | 'name'
@@ -27,6 +29,8 @@ type Field =
   | 'units_per_presentation'
   | 'monthly_controls'
   | 'invima_registry'
+  | 'product_type'
+  | 'risk_class'
   | 'invima_expiry_date'
   | 'storage_temperature_min'
   | 'storage_temperature_max';
@@ -47,6 +51,8 @@ const EMPTY: Values = {
   units_per_presentation: '1',
   monthly_controls: '0',
   invima_registry: '',
+  product_type: '',
+  risk_class: '',
   invima_expiry_date: '',
   storage_temperature_min: '',
   storage_temperature_max: '',
@@ -69,6 +75,8 @@ function toValues(p: Product): Values {
     units_per_presentation: numberToText(p.units_per_presentation ?? 1),
     monthly_controls: numberToText(p.monthly_controls ?? 0),
     invima_registry: p.invima_registry ?? '',
+    product_type: p.product_type ?? '',
+    risk_class: p.risk_class ?? '',
     invima_expiry_date: p.invima_expiry_date ?? '',
     storage_temperature_min: numberToText(p.storage_temperature_min),
     storage_temperature_max: numberToText(p.storage_temperature_max),
@@ -120,6 +128,8 @@ function toPayload(v: Values): ProductInput {
     units_per_presentation: parseDecimal(v.units_per_presentation) ?? 1,
     monthly_controls: parseDecimal(v.monthly_controls) ?? 0,
     invima_registry: emptyToNull(v.invima_registry),
+    product_type: (v.product_type || null) as ProductType | null,
+    risk_class: emptyToNull(v.risk_class),
     invima_expiry_date: v.invima_expiry_date || null,
     is_reagent: v.is_reagent,
     requires_refrigeration: v.requires_refrigeration,
@@ -191,9 +201,7 @@ export default function ProductFormPage() {
 
   if (isEdit && product.isLoading) {
     return (
-      <div className="flex items-center justify-center py-20 text-slate-500">
-        <Loader2 className="mr-2 h-5 w-5 animate-spin text-primary-500" aria-hidden /> Cargando producto…
-      </div>
+      <PageSkeleton label="Cargando producto…" />
     );
   }
   if (isEdit && product.isError) {
@@ -261,12 +269,20 @@ export default function ProductFormPage() {
           <label className="flex items-center gap-2 text-sm text-slate-700">
             <input
               type="checkbox"
-              className="h-4 w-4 rounded border-slate-300 text-primary-600 focus:ring-primary-500"
+              className="h-4 w-4 rounded border-slate-300 text-primary-600 focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-1"
               checked={values.is_reagent}
               onChange={(e) => setValues((v) => ({ ...v, is_reagent: e.target.checked }))}
             />
             Es un reactivo
           </label>
+          <SelectField
+            label="Tipo"
+            value={values.product_type}
+            onChange={set('product_type')}
+            placeholder="Sin clasificar"
+            options={PRODUCT_TYPES}
+            hint="Agrupa el Kardex como el formato del laboratorio (reactivos, controles, calibradores…)"
+          />
         </Section>
 
         <Section title="Control de stock" description="El sistema alerta cuando el stock baja del mínimo">
@@ -313,6 +329,13 @@ export default function ProductFormPage() {
             placeholder="Ej.: INVIMA 2020RD-0001234"
           />
           <FormField
+            label="Clasificación del riesgo"
+            value={values.risk_class}
+            onChange={set('risk_class')}
+            placeholder="Ej.: II"
+            hint="La del registro INVIMA (I, II, III…); sale en el Kardex"
+          />
+          <FormField
             label="Fecha de vencimiento del registro"
             type="date"
             value={values.invima_expiry_date}
@@ -325,7 +348,7 @@ export default function ProductFormPage() {
           <label className="flex items-center gap-2 text-sm text-slate-700 sm:col-span-2">
             <input
               type="checkbox"
-              className="h-4 w-4 rounded border-slate-300 text-primary-600 focus:ring-primary-500"
+              className="h-4 w-4 rounded border-slate-300 text-primary-600 focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-1"
               checked={values.requires_refrigeration}
               onChange={(e) => setValues((v) => ({ ...v, requires_refrigeration: e.target.checked }))}
             />

@@ -84,16 +84,23 @@ El esquema crea el usuario administrador:
 
 **Cámbiela antes de usar el sistema con datos reales:** entre como admin y haga clic en su nombre (arriba a la derecha) > **Cambiar contraseña**. Cada usuario puede cambiar la suya igual; el cambio queda en la auditoría. Los demás usuarios (coordinación, auxiliares, bacteriólogos…) se crean en **Administración › Usuarios**. Si alguien olvida su contraseña, el administrador la restablece desde esa misma pantalla; si el olvidado es el administrador, vea "Se olvidó una contraseña" en la sección 10.
 
-**Base creada antes de diciembre de 2026:** aplique las migraciones que falten, en orden. La `005_suppliers_purchase_orders_audit.sql` agrega proveedores, pedidos de compra y la auditoría completa; la `006_lab_extensions.sql`, el rol bacteriólogo con su Kardex, equipos, cierre de períodos, producción importada del Cubo, estadística de pedidos, conciliación mensual y traslados; la `007_supplier_incident_details.sql`, el detalle de los incidentes de proveedor (evidencia, acción correctiva, fecha límite, responsable); la `008_skylab_incident_types.sql`, el catálogo oficial de tipos de incidente de SKYLAB (PROV0000–PROV8012). Después de actualizar el código corra también `pip install -r requirements.txt` (el acta de hallazgos en PDF usa `reportlab`):
+**Base creada antes de diciembre de 2026:** aplique las migraciones que falten, en orden. La `005_suppliers_purchase_orders_audit.sql` agrega proveedores, pedidos de compra y la auditoría completa; la `006_lab_extensions.sql`, el rol bacteriólogo con su Kardex, equipos, cierre de períodos, producción importada del Cubo, estadística de pedidos, conciliación mensual y traslados; la `007_supplier_incident_details.sql`, el detalle de los incidentes de proveedor (evidencia, acción correctiva, fecha límite, responsable); la `008_skylab_incident_types.sql`, el catálogo oficial de tipos de incidente de SKYLAB (PROV0000–PROV8012); la `009_enterprise_import.sql`, la importación de estadísticas de Enterprise y el rol estadística; la `010_enterprise_portafolio.sql`, la anulación de importaciones y los controles por examen; la `011_enterprise_hoja_plana.sql`, la hoja plana de Enterprise; la `012_conteo_fisico.sql`, el conteo físico mensual de bodega y neveras; la `013_audit_flujos.sql`, los datos del mapa del sistema; la `014_bodega_solicitudes_temperaturas.sql`, las solicitudes de reactivos a la bodega y el registro de temperaturas de neveras; la `015_bodega_avisos_facturas.sql`, los avisos de la bodega, las facturas, la temperatura de llegada y el tipo de producto del Kardex. Después de actualizar el código corra también `pip install -r requirements.txt` en `backend` (el acta de hallazgos en PDF usa `reportlab`) y `npm install` en `frontend` (el mapa del sistema usa `@xyflow/react` y `@dagrejs/dagre`):
 
 ```bat
 "C:\Program Files\PostgreSQL\18\bin\psql.exe" -U vitalab -d vitalab_db -h localhost -f database\migrations\005_suppliers_purchase_orders_audit.sql
 "C:\Program Files\PostgreSQL\18\bin\psql.exe" -U vitalab -d vitalab_db -h localhost -f database\migrations\006_lab_extensions.sql
 "C:\Program Files\PostgreSQL\18\bin\psql.exe" -U vitalab -d vitalab_db -h localhost -f database\migrations\007_supplier_incident_details.sql
 "C:\Program Files\PostgreSQL\18\bin\psql.exe" -U vitalab -d vitalab_db -h localhost -f database\migrations\008_skylab_incident_types.sql
+"C:\Program Files\PostgreSQL\18\bin\psql.exe" -U vitalab -d vitalab_db -h localhost -f database\migrations\009_enterprise_import.sql
+"C:\Program Files\PostgreSQL\18\bin\psql.exe" -U vitalab -d vitalab_db -h localhost -f database\migrations\010_enterprise_portafolio.sql
+"C:\Program Files\PostgreSQL\18\bin\psql.exe" -U vitalab -d vitalab_db -h localhost -f database\migrations\011_enterprise_hoja_plana.sql
+"C:\Program Files\PostgreSQL\18\bin\psql.exe" -U vitalab -d vitalab_db -h localhost -f database\migrations\012_conteo_fisico.sql
+"C:\Program Files\PostgreSQL\18\bin\psql.exe" -U vitalab -d vitalab_db -h localhost -f database\migrations\013_audit_flujos.sql
+"C:\Program Files\PostgreSQL\18\bin\psql.exe" -U vitalab -d vitalab_db -h localhost -f database\migrations\014_bodega_solicitudes_temperaturas.sql
+"C:\Program Files\PostgreSQL\18\bin\psql.exe" -U vitalab -d vitalab_db -h localhost -f database\migrations\015_bodega_avisos_facturas.sql
 ```
 
-Haga un backup antes (sección 9). Ejecute la 006 sin la opción `-1`: agrega valores a tipos ENUM y eso no se puede hacer dentro de una sola transacción.
+Haga un backup antes (sección 9). Ejecute la 006 y la 009 sin la opción `-1`: agregan valores a tipos ENUM y eso no se puede hacer dentro de una sola transacción. Corra solo las que falten (para saberlo, doble clic en `scripts\estado_migraciones.bat`): volver a correr una ya aplicada puede fallar a mitad.
 
 ---
 

@@ -31,6 +31,13 @@ from app.services.period_service import nombre_periodo, validar_mes, verificar_p
 from app.utils.dates import ahora_utc, hoy_bogota, inicio_dia_sql
 
 SUPERVISORES = ("admin", "coordinador")
+# Orden y títulos de los bloques del formato Kardex del laboratorio (AD-LAB-FOK-01)
+TIPOS_PRODUCTO = {
+    "reactivo": "Reactivos", "reactivo_auxiliar": "Reactivos auxiliares", "control": "Controles",
+    "calibrador": "Calibradores", "diluyente": "Diluyentes", "solucion_lavado": "Soluciones de lavado",
+    "insumo": "Insumos", None: "Sin clasificar",
+}
+_ORDEN_TIPO = {k: i for i, k in enumerate(TIPOS_PRODUCTO)}
 TIPOS = {"ingreso": "un ingreso", "salida": "una salida", "devolucion": "una devolución"}
 
 
@@ -70,7 +77,7 @@ async def productos_kardex(db: AsyncSession, actor: User, user_id: uuid.UUID | N
     target = await _usuario_objetivo(db, actor, user_id)
     query = (
         select(Product.id, Product.name, Product.internal_code, Product.section_id, LabSection.name.label("section"),
-               MeasurementUnit.abbreviation.label("unit"))
+               MeasurementUnit.abbreviation.label("unit"), Product.units_per_presentation, Product.presentation)
         .outerjoin(LabSection, LabSection.id == Product.section_id)
         .outerjoin(MeasurementUnit, MeasurementUnit.id == Product.unit_id)
         .where(Product.is_active.is_(True))
@@ -82,7 +89,8 @@ async def productos_kardex(db: AsyncSession, actor: User, user_id: uuid.UUID | N
             return []
         query = query.where(Product.section_id.in_(secciones))
     rows = (await db.execute(query)).mappings().all()
-    return [dict(r) for r in rows]
+    return [{**r, "units_per_presentation": float(r["units_per_presentation"]) if r["units_per_presentation"] else None}
+            for r in rows]
 
 
 async def lotes_producto(db: AsyncSession, product_id: int) -> list[dict]:
@@ -200,6 +208,49 @@ async def anular(db: AsyncSession, entry_id: int, reason: str, actor: User) -> d
     return {"id": entry.id}
 
 
+async def _lotes_en_mano(db: AsyncSession, user_id: uuid.UUID, pids: list[int], hasta: date) -> dict[int, list[dict]]:
+    """Lotes que el bacteriólogo tiene en su poder al cierre del mes, ESTIMADOS: los ingresos con
+    lote se van gastando en orden FEFO con las salidas y devoluciones registradas (el Kardex no
+    dice de qué lote sale cada uso). Los ingresos sin lote se descuentan primero. Es lo que el
+    Excel del laboratorio muestra como LOTE / F.V / días por vencer (hasta tres lotes)."""
+    if not pids:
+        return {}
+    rows = (await db.execute(
+        select(KardexEntry.product_id, KardexEntry.entry_type, KardexEntry.quantity, KardexEntry.lot_id,
+               Lot.lot_number, Lot.expiry_date)
+        .outerjoin(Lot, Lot.id == KardexEntry.lot_id)
+        .where(KardexEntry.user_id == user_id, KardexEntry.product_id.in_(pids),
+               KardexEntry.entry_date <= hasta, KardexEntry.voided_at.is_(None))
+    )).all()
+    ingresos: dict[int, dict[int, dict]] = defaultdict(dict)
+    sin_lote: dict[int, float] = defaultdict(float)
+    gastado: dict[int, float] = defaultdict(float)
+    for r in rows:
+        q = _num(r.quantity)
+        if r.entry_type != "ingreso":
+            gastado[r.product_id] += q
+        elif r.lot_id is None:
+            sin_lote[r.product_id] += q
+        else:
+            lote = ingresos[r.product_id].setdefault(r.lot_id, {"lot_id": r.lot_id, "lot_number": r.lot_number,
+                                                               "expiry_date": r.expiry_date, "quantity": 0.0})
+            lote["quantity"] += q
+    hoy = hoy_bogota()
+    out: dict[int, list[dict]] = {}
+    for pid, lotes in ingresos.items():
+        resto = max(gastado[pid] - sin_lote[pid], 0.0)
+        vivos = []
+        for lote in sorted(lotes.values(), key=lambda x: x["expiry_date"]):
+            usado = min(resto, lote["quantity"])
+            resto -= usado
+            queda = round(lote["quantity"] - usado, 4)
+            if queda > 1e-9:
+                vivos.append({**lote, "quantity": queda, "days_to_expiry": (lote["expiry_date"] - hoy).days})
+        if vivos:
+            out[pid] = vivos
+    return out
+
+
 async def cuadricula_mensual(
     db: AsyncSession, actor: User, year: int, month: int, user_id: uuid.UUID | None = None,
     product_id: int | None = None,
@@ -228,15 +279,24 @@ async def cuadricula_mensual(
     for pid, tipo, q in previos:
         saldo_ini[pid] += _num(q) if tipo == "ingreso" else -_num(q)
     pids = set(saldo_ini) | {e.product_id for e in entradas}
+    # Como el Excel: el Kardex lista todos los reactivos de las secciones del bacteriólogo, aunque
+    # el mes no tengan movimiento
+    if target.role == "bacteriologo" and not product_id:
+        secciones = [x["id"] for x in await secciones_de(db, target.id)]
+        if secciones:
+            pids |= set((await db.scalars(select(Product.id).where(
+                Product.is_active.is_(True), Product.section_id.in_(secciones)))).all())
     info = {}
     if pids:
         info = {r.id: r for r in (await db.execute(
             select(Product.id, Product.name, Product.internal_code, MeasurementUnit.abbreviation.label("unit"),
-                   LabSection.name.label("section"))
+                   LabSection.name.label("section"), Product.brand, Product.presentation, Product.invima_registry,
+                   Product.risk_class, Product.product_type, Product.units_per_presentation)
             .outerjoin(MeasurementUnit, MeasurementUnit.id == Product.unit_id)
             .outerjoin(LabSection, LabSection.id == Product.section_id)
             .where(Product.id.in_(pids))
         )).all()}
+    en_mano = await _lotes_en_mano(db, target.id, list(pids), fin)
     lot_nums = {}
     lot_ids = {e.lot_id for e in entradas if e.lot_id}
     if lot_ids:
@@ -248,6 +308,11 @@ async def cuadricula_mensual(
         filas[pid] = {
             "product_id": pid, "product_name": p.name, "internal_code": p.internal_code, "unit": p.unit,
             "section": p.section, "opening_balance": round(saldo_ini.get(pid, 0), 4),
+            "brand": p.brand, "presentation": p.presentation, "invima_registry": p.invima_registry,
+            "risk_class": p.risk_class, "product_type": p.product_type,
+            "product_type_label": TIPOS_PRODUCTO.get(p.product_type, "Sin clasificar"),
+            "units_per_presentation": float(p.units_per_presentation) if p.units_per_presentation else None,
+            "lots": en_mano.get(pid, []),
             "days": {d: {"ingreso": 0.0, "salida": 0.0, "devolucion": 0.0} for d in range(1, dias + 1)},
             "total_ingreso": 0.0, "total_salida": 0.0, "total_devolucion": 0.0,
         }
@@ -271,7 +336,7 @@ async def cuadricula_mensual(
         "user": {"id": target.id, "full_name": target.full_name, "role": target.role},
         "sections": await secciones_de(db, target.id),
         "year": year, "month": month, "label": nombre_periodo(year, month).capitalize(), "days_in_month": dias,
-        "rows": sorted(filas.values(), key=lambda r: r["product_name"]),
+        "rows": sorted(filas.values(), key=lambda r: (_ORDEN_TIPO.get(r["product_type"], 99), r["product_name"])),
         "entries": registros,
     }
 
@@ -368,3 +433,28 @@ async def conciliacion_kardex(db: AsyncSession, year: int, month: int) -> dict:
         "note": "Recibido según Kardex (ingresos − devoluciones) frente a salidas de bodega registradas en el sistema. "
                 "Las diferencias se revisan; el sistema no ajusta inventario automáticamente.",
     }
+
+
+async def exportar_excel(db: AsyncSession, actor: User, year: int, month: int,
+                         user_id: uuid.UUID | None = None) -> tuple[bytes, str]:
+    """Kardex del mes en Excel con la forma del formato del laboratorio (AD-LAB-FOK-01)."""
+    from app.services.report_service import nombre_laboratorio
+    from app.utils.kardex_excel import construir
+
+    grid = await cuadricula_mensual(db, actor, year, month, user_id)
+    content = construir(grid, await nombre_laboratorio(db))
+    quien = grid["user"]["full_name"]
+    archivo = f"kardex_{normalizar_archivo(quien)}_{year}-{month:02d}.xlsx"
+    await registrar_auditoria(
+        db, user_id=actor.id, action="export", entity_type="kardex", entity_id=None,
+        new_values={"bacteriologo": quien, "mes": f"{year}-{month:02d}", "archivo": archivo},
+        description=f"{actor.full_name} descargó el Kardex de {quien} de {grid['label']} (Excel).",
+    )
+    return content, archivo
+
+
+def normalizar_archivo(texto: str) -> str:
+    import re
+    import unicodedata
+    t = unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z0-9]+", "_", t).strip("_")[:40] or "kardex"

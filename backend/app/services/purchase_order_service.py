@@ -108,9 +108,10 @@ async def obtener_pedido(db: AsyncSession, order_id: int) -> OrderDetail:
     ]
     lotes = (
         await db.execute(
-            select(Lot, Product.name)
+            select(Lot, Product.name, Warehouse.name)
             .join(PurchaseOrderItem, PurchaseOrderItem.id == Lot.purchase_order_item_id)
             .join(Product, Product.id == Lot.product_id)
+            .outerjoin(Warehouse, Warehouse.id == Lot.warehouse_id)
             .where(PurchaseOrderItem.order_id == order_id)
             .order_by(Lot.id)
         )
@@ -136,8 +137,10 @@ async def obtener_pedido(db: AsyncSession, order_id: int) -> OrderDetail:
             ReceivedLot(
                 lot_id=l.id, lot_number=l.lot_number, item_id=l.purchase_order_item_id, product_name=name,
                 quantity=float(l.initial_quantity), expiry_date=l.expiry_date, received_date=l.received_date,
+                warehouse=bodega,
+                arrival_temperature=float(l.arrival_temperature) if l.arrival_temperature is not None else None,
             )
-            for l, name in lotes
+            for l, name, bodega in lotes
         ],
     )
 
@@ -386,8 +389,17 @@ async def _transicion(
         db, user_id=user_id, action=accion, entity_type="purchase_order", entity_id=order.id,
         old_values={"status": anterior}, new_values={"status": hacia, **({"motivo": reason} if reason else {})},
         description=f"{actor} {frases[accion]}",
+        **_FLUJO_TRANSICION.get(accion, lambda o: {})(order),
     )
     return await obtener_pedido(db, order.id)
+
+
+# Mapa de actividad (app/mapa/flujos.py): a quién va cada transición del pedido
+_FLUJO_TRANSICION = {
+    "submit": lambda o: {"event_type": "solicitud", "target_role": "coordinador"},
+    "approve": lambda o: {"event_type": "aprobacion", "target_user_id": o.requested_by},
+    "reject": lambda o: {"event_type": "devolucion", "target_user_id": o.requested_by},
+}
 
 
 async def enviar_a_aprobacion(db: AsyncSession, order_id: int, user_id: uuid.UUID) -> OrderDetail:
@@ -422,8 +434,12 @@ async def recibir(db: AsyncSession, order_id: int, data: ReceiveRequest, user_id
         raise ConflictError(
             f"Solo se reciben pedidos aprobados (el {order.order_number} está {ESTADOS[order.status].lower()})"
         )
-    if await db.get(Warehouse, data.warehouse_id) is None:
-        raise BusinessRuleError("La bodega seleccionada no existe")
+    bodegas: dict[int, Warehouse] = {}
+    for wid in {data.warehouse_id} | {ln.warehouse_id for ln in data.lines if ln.warehouse_id}:
+        wh = await db.get(Warehouse, wid)
+        if wh is None or not wh.is_active:
+            raise BusinessRuleError("La bodega o nevera seleccionada no existe o está inactiva")
+        bodegas[wid] = wh
     items = {
         i.id: i
         for i in (await db.execute(
@@ -448,21 +464,35 @@ async def recibir(db: AsyncSession, order_id: int, data: ReceiveRequest, user_id
     lotes_txt = []
     for line in data.lines:
         item = items[line.item_id]
+        destino = bodegas[line.warehouse_id or data.warehouse_id]
+        prod = await db.get(Product, item.product_id)
+        nota_temp = ""
+        if line.arrival_temperature is not None:
+            t = line.arrival_temperature
+            lo, hi = prod.storage_temperature_min, prod.storage_temperature_max
+            fuera = (lo is not None and t < float(lo)) or (hi is not None and t > float(hi))
+            nota_temp = f" Llegó a {t:.1f} °C".replace(".", ",") + (
+                f", FUERA del rango de almacenamiento ({float(lo):g} a {float(hi):g} °C)".replace(".", ",")
+                if fuera and lo is not None and hi is not None else ", fuera del rango de almacenamiento" if fuera else ""
+            ) + "."
         lote = await lot_service.crear_lote(
             db,
             LotCreate(
                 product_id=item.product_id, lot_number=line.lot_number, supplier_id=order.supplier_id,
-                warehouse_id=data.warehouse_id, initial_quantity=line.quantity, unit_cost=float(item.unit_price),
+                warehouse_id=destino.id, initial_quantity=line.quantity, unit_cost=float(item.unit_price),
                 invoice_number=data.invoice_number, manufacture_date=line.manufacture_date,
                 expiry_date=line.expiry_date,
-                notes=f"Recibido con el pedido {order.order_number}" + (f". {data.notes}" if data.notes else ""),
+                notes=(f"Recibido con el pedido {order.order_number}." + nota_temp
+                       + (f" {data.notes}" if data.notes else "")),
             ),
             user_id,
         )
         lot = await db.get(Lot, lote.id)
         lot.purchase_order_item_id = item.id
+        lot.arrival_temperature = line.arrival_temperature
         item.quantity_received = float(item.quantity_received) + line.quantity
-        lotes_txt.append(f"{lote.product.name} lote {line.lot_number} ({_cantidad(line.quantity)})")
+        lotes_txt.append(f"{lote.product.name} lote {line.lot_number} ({_cantidad(line.quantity)}) en {destino.name}"
+                         + nota_temp.rstrip("."))
 
         # Último precio conocido en el catálogo del proveedor
         sp = (await db.execute(select(SupplierProduct).where(
@@ -488,6 +518,7 @@ async def recibir(db: AsyncSession, order_id: int, data: ReceiveRequest, user_id
                     "lineas": [l.model_dump() for l in data.lines]},
         description=(f"{actor} registró la recepción del pedido {order.order_number} de {supplier.business_name}. "
                      f"Productos recibidos: {len(por_item)}. Lotes: {'; '.join(lotes_txt)}. {estado}")[:2000],
+        event_type="recepcion", target_user_id=order.requested_by,
     )
     if data.incident is not None:
         # Si el incidente no es válido, falla toda la recepción (todo o nada)

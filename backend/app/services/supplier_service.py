@@ -424,6 +424,7 @@ async def registrar_incidente(
         description=f"{actor} registró un incidente {tipo.code} ({tipo.category}: {tipo.sub_criterion}) "
                     f"(severidad {SEVERIDADES[data.severity]}) con el proveedor {supplier.business_name}{detalle}: "
                     f"{data.description[:200]}",
+        event_type="incidente", target_role="coordinador",
     )
     return (await listar_incidentes(db, incident_id=incident.id))[0]
 
@@ -469,5 +470,6 @@ async def actualizar_incidente(
             db, user_id=user_id, action=accion, entity_type="supplier", entity_id=supplier_id,
             old_values={k: old[k] for k in cambios}, new_values={"incident_id": incident_id, **cambios},
             description=texto[:1000],
+            **({"event_type": "resolucion", "target_user_id": incident.reported_by} if resuelto_ahora else {}),
         )
     return (await listar_incidentes(db, incident_id=incident_id))[0]

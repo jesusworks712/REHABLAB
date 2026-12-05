@@ -1,4 +1,5 @@
-"""Carga masiva desde Excel: productos, procedimientos (CUPS) y recetas de consumo.
+"""Carga masiva desde Excel: productos, procedimientos (CUPS), recetas de consumo y stock
+inicial (lotes).
 
 Siempre en dos pasos: vista previa (qué se crearía, qué ya existe y qué tiene errores) y
 confirmación. Al confirmar solo se crean las filas válidas y nuevas.
@@ -6,6 +7,10 @@ confirmación. Al confirmar solo se crean las filas válidas y nuevas.
 No se crean duplicados por nombres distintos del mismo producto: un producto ya existe si
 coincide el código interno, el código SKYLAB o el nombre normalizado (sin tildes, mayúsculas
 ni signos). Lo que ya existe no se modifica.
+
+Stock inicial: cada fila es un lote con su saldo a la fecha del conteo; crea el lote y su
+movimiento de entrada. Un lote ya registrado (mismo producto y número) no se toca. Los lotes
+ya vencidos se cargan como «vencido»: existen físicamente y son pérdida, no stock útil.
 """
 
 import io
@@ -17,14 +22,28 @@ from openpyxl.styles import Font, PatternFill
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.inventory import InventoryMovement
+from app.models.lot import Lot
 from app.models.procedure import Procedure, ProcedureRecipe
-from app.models.product import LabSection, MeasurementUnit, Product
+from app.models.product import LabSection, MeasurementUnit, Product, Warehouse
+from app.models.supplier import Supplier
 from app.services import costing_service, inventory_service
 from app.services.audit_service import nombre_usuario, registrar_auditoria
 from app.services.product_service import calcular_estado_invima
+from app.utils.dates import hoy_bogota
 from app.utils.spreadsheet import booleano, fecha, leer_tabla, normalizar, numero, texto
 
-Tipo = Literal["products", "procedures", "recipes"]
+Tipo = Literal["products", "procedures", "recipes", "lots"]
+
+# Tipos del formato Kardex del laboratorio (texto normalizado → valor de products.product_type)
+TIPOS_PRODUCTO = {
+    "reactivo": "reactivo", "reactivos": "reactivo",
+    "reactivo auxiliar": "reactivo_auxiliar", "reactivos auxiliares": "reactivo_auxiliar", "auxiliar": "reactivo_auxiliar",
+    "control": "control", "controles": "control", "calibrador": "calibrador", "calibradores": "calibrador",
+    "diluyente": "diluyente", "diluyentes": "diluyente",
+    "solucion de lavado": "solucion_lavado", "soluciones de lavado": "solucion_lavado", "lavado": "solucion_lavado",
+    "insumo": "insumo", "insumos": "insumo",
+}
 
 COLUMNAS: dict[str, list[tuple[str, tuple[str, ...], bool, str]]] = {
     # campo, sinónimos, obligatorio, ejemplo
@@ -35,7 +54,7 @@ COLUMNAS: dict[str, list[tuple[str, tuple[str, ...], bool, str]]] = {
         ("generic_name", ("nombre generico", "generico"), False, "Glucosa"),
         ("brand", ("marca", "fabricante"), False, "Labtest"),
         ("presentation", ("presentacion",), False, "Kit 2 x 250 ml"),
-        ("section", ("seccion", "area"), True, "Química Clínica"),
+        ("section", ("seccion", "area"), False, "Química Clínica"),
         ("unit", ("unidad", "unidad de medida", "um"), True, "ml"),
         ("units_per_presentation", ("rendimiento", "unidades por presentacion", "rendimiento por presentacion", "contenido"), False, "500"),
         ("monthly_controls", ("controles", "controles y validaciones", "controles mensuales"), False, "20"),
@@ -45,6 +64,8 @@ COLUMNAS: dict[str, list[tuple[str, tuple[str, ...], bool, str]]] = {
         ("invima_expiry_date", ("vencimiento invima", "fecha vencimiento invima"), False, "31/12/2028"),
         ("is_reagent", ("reactivo", "es reactivo"), False, "Sí"),
         ("requires_refrigeration", ("refrigeracion", "requiere refrigeracion", "cadena de frio"), False, "Sí"),
+        ("product_type", ("tipo", "tipo de producto", "categoria"), False, "Reactivo"),
+        ("risk_class", ("clasificacion del riesgo", "clasificacion riesgo", "riesgo"), False, "II"),
     ],
     "procedures": [
         ("cups_code", ("cups", "codigo cups", "codigo", "codigo prueba"), True, "903841"),
@@ -60,8 +81,21 @@ COLUMNAS: dict[str, list[tuple[str, tuple[str, ...], bool, str]]] = {
         ("is_required", ("obligatorio", "requerido"), False, "Sí"),
         ("notes", ("notas", "observaciones"), False, ""),
     ],
+    "lots": [
+        ("product", ("producto", "codigo producto", "codigo del reactivo", "codigo", "reactivo", "insumo"), True, "QUI-099"),
+        ("lot_number", ("lote", "numero de lote", "no lote"), True, "L2309A"),
+        ("expiry_date", ("vencimiento", "fecha de vencimiento", "fv"), True, "15/06/2028"),
+        ("quantity", ("saldo", "cantidad", "saldo en stock", "existencia"), True, "90"),
+        ("unit_cost", ("costo unitario", "valor por unidad", "valor por prueba", "valor por prueba/rendimiento"), True, "3645"),
+        ("warehouse", ("bodega", "ubicacion", "nevera"), True, "Bodega Principal"),
+        ("supplier", ("proveedor",), False, "IHR"),
+        ("invoice_number", ("factura", "numero de factura", "# de factura"), False, "FEV2308724"),
+        ("received_date", ("fecha de ingreso", "fecha de la factura", "fecha recepcion"), False, "26/10/2026"),
+        ("notes", ("notas", "observaciones"), False, ""),
+    ],
 }
-TITULOS = {"products": "productos", "procedures": "procedimientos CUPS", "recipes": "recetas de consumo"}
+TITULOS = {"products": "productos", "procedures": "procedimientos CUPS", "recipes": "recetas de consumo",
+           "lots": "stock inicial (lotes)"}
 
 
 def plantilla(tipo: Tipo) -> bytes:
@@ -89,6 +123,10 @@ def plantilla(tipo: Tipo) -> bytes:
         ayuda.append(["Un producto que ya existe (mismo código interno, código SKYLAB o nombre) no se duplica ni se modifica."])
     if tipo == "recipes":
         ayuda.append(["Producto: código interno, código SKYLAB o nombre exacto. Cantidad en la unidad del producto."])
+    if tipo == "lots":
+        ayuda.append(["Una fila por lote con el saldo contado. Saldo y costo unitario en la unidad del producto (prueba, ml…)."])
+        ayuda.append(["Producto: código interno, código SKYLAB o nombre exacto; debe existir (cárguelo antes en «Productos»)."])
+        ayuda.append(["Bodega y proveedor: nombre o código tal como están en el sistema. Un lote ya registrado no se modifica."])
     ayuda["A1"].font = Font(bold=True, size=13)
     ayuda.column_dimensions["A"].width = 28
     ayuda.column_dimensions["C"].width = 90
@@ -120,7 +158,7 @@ async def analizar(db: AsyncSession, tipo: Tipo, content: bytes, filename: str) 
     if faltan:
         from app.services.exceptions import BusinessRuleError
         raise BusinessRuleError("Faltan columnas obligatorias: " + ", ".join(f"«{f}»" for f in faltan))
-    analizador = {"products": _productos, "procedures": _procedimientos, "recipes": _recetas}[tipo]
+    analizador = {"products": _productos, "procedures": _procedimientos, "recipes": _recetas, "lots": _lotes}[tipo]
     resultado = await analizador(db, filas)
     return {
         "type": tipo,
@@ -159,10 +197,12 @@ async def _productos(db: AsyncSession, filas: list[dict]) -> list[dict]:
         if n in vistos_nombre or (code and normalizar(code) in vistos_codigo):
             out.append(_fila(i, "error", nombre, "Repetido dentro del archivo"))
             continue
-        errores = []
+        errores, avisos = [], []
         sec = secciones.get(normalizar(f.get("section")))
-        if sec is None:
-            errores.append(f"Sección «{texto(f.get('section')) or ''}» no existe")
+        if sec is None and texto(f.get("section")):
+            errores.append(f"Sección «{texto(f.get('section'))}» no existe")
+        elif sec is None:
+            avisos.append("Sin sección: asígnela para el Kardex y la estadística")
         uni = unidades.get(normalizar(f.get("unit")))
         if uni is None:
             errores.append(f"Unidad «{texto(f.get('unit')) or ''}» no existe")
@@ -192,9 +232,16 @@ async def _productos(db: AsyncSession, filas: list[dict]) -> list[dict]:
             "invima_expiry_date": inv_fecha.isoformat() if inv_fecha else None,
             "is_reagent": bool(booleano(f.get("is_reagent"))),
             "requires_refrigeration": bool(booleano(f.get("requires_refrigeration"))),
+            "product_type": None, "risk_class": (texto(f.get("risk_class")) or "")[:10] or None,
         }
-        aviso = None if rend else "Sin rendimiento: queda en 1 (pendiente de validar)"
-        out.append(_fila(i, "nuevo", nombre, aviso, values))
+        tipo_txt = texto(f.get("product_type"))
+        if tipo_txt:
+            values["product_type"] = TIPOS_PRODUCTO.get(normalizar(tipo_txt))
+            if values["product_type"] is None:
+                avisos.append(f"Tipo «{tipo_txt}» no reconocido: queda sin clasificar (revisar)")
+        if not rend:
+            avisos.append("Sin rendimiento: queda en 1 (pendiente de validar)")
+        out.append(_fila(i, "nuevo", nombre, "; ".join(avisos) or None, values))
     return out
 
 
@@ -282,13 +329,131 @@ async def _recetas(db: AsyncSession, filas: list[dict]) -> list[dict]:
     return out
 
 
+async def _productos_por_clave(db: AsyncSession) -> tuple[dict[str, set[int]], dict[int, str]]:
+    """Productos activos indexados por nombre, código interno y código SKYLAB normalizados."""
+    prods = (await db.execute(select(Product.id, Product.name, Product.internal_code, Product.skylab_code)
+                              .where(Product.is_active.is_(True)))).all()
+    por_clave: dict[str, set[int]] = {}
+    nombres = {}
+    for pid, name, code, sky in prods:
+        nombres[pid] = name
+        for k in (name, code, sky):
+            if k:
+                por_clave.setdefault(normalizar(k), set()).add(pid)
+    return por_clave, nombres
+
+
+async def _lotes(db: AsyncSession, filas: list[dict]) -> list[dict]:
+    por_clave, nombres = await _productos_por_clave(db)
+    bodegas = {normalizar(n): wid for wid, n in
+               (await db.execute(select(Warehouse.id, Warehouse.name).where(Warehouse.is_active.is_(True)))).all()}
+    proveedores: dict[str, int] = {}
+    for sid, nombre, code in (await db.execute(select(Supplier.id, Supplier.business_name, Supplier.code))).all():
+        for k in (nombre, code):
+            if k:
+                proveedores[normalizar(k)] = sid
+    existentes = {(p, normalizar(n)) for p, n in (await db.execute(select(Lot.product_id, Lot.lot_number))).all()}
+    hoy = hoy_bogota()
+    vistos, out = set(), []
+    for i, f in enumerate(filas, start=2):
+        ref, lote = texto(f.get("product")), texto(f.get("lot_number"))
+        label = f"{ref or '—'} · lote {lote or '—'}"
+        cands = por_clave.get(normalizar(ref), set())
+        venc, recibido = fecha(f.get("expiry_date")), fecha(f.get("received_date"))
+        cantidad, costo = numero(f.get("quantity")), numero(f.get("unit_cost"))
+        bodega = bodegas.get(normalizar(f.get("warehouse")))
+        prov_txt = texto(f.get("supplier"))
+        proveedor = proveedores.get(normalizar(prov_txt)) if prov_txt else None
+        errores = []
+        if not cands:
+            errores.append(f"Producto «{ref or ''}» no encontrado")
+        elif len(cands) > 1:
+            errores.append(f"«{ref}» coincide con varios productos: use el código interno")
+        if not lote:
+            errores.append("Falta el número de lote")
+        if venc is None:
+            errores.append("Vencimiento inválido (use DD/MM/AAAA)")
+        if cantidad is None or cantidad <= 0:
+            errores.append("El saldo debe ser mayor que cero")
+        if costo is None or costo <= 0:
+            errores.append("El costo unitario debe ser mayor que cero")
+        if bodega is None:
+            errores.append(f"Bodega «{texto(f.get('warehouse')) or ''}» no existe o está inactiva")
+        if prov_txt and proveedor is None:
+            errores.append(f"Proveedor «{prov_txt}» no existe")
+        if f.get("received_date") not in (None, "") and recibido is None:
+            errores.append("Fecha de ingreso inválida (use DD/MM/AAAA)")
+        if recibido and recibido > hoy:
+            errores.append("La fecha de ingreso no puede ser futura")
+        if errores:
+            out.append(_fila(i, "error", label, "; ".join(errores)))
+            continue
+        prod = next(iter(cands))
+        label = f"{nombres[prod]} · lote {lote}"
+        clave = (prod, normalizar(lote))
+        if clave in existentes:
+            out.append(_fila(i, "existe", label, "El lote ya está registrado: no se modifica"))
+            continue
+        if clave in vistos:
+            out.append(_fila(i, "error", label, "Lote repetido dentro del archivo"))
+            continue
+        vistos.add(clave)
+        avisos = []
+        if venc <= hoy:
+            avisos.append(f"Vencido el {venc:%d/%m/%Y}: se carga como vencido (pérdida, no stock útil)")
+        if not prov_txt:
+            avisos.append("Sin proveedor")
+        out.append(_fila(i, "nuevo", label, "; ".join(avisos) or None, {
+            "product_id": prod, "lot_number": lote[:100], "expiry_date": venc.isoformat(),
+            "quantity": cantidad, "unit_cost": costo, "warehouse_id": bodega, "supplier_id": proveedor,
+            "invoice_number": (texto(f.get("invoice_number")) or None) and texto(f.get("invoice_number"))[:50],
+            "received_date": (recibido or hoy).isoformat(), "notes": texto(f.get("notes")),
+            "status": "vencido" if venc <= hoy else "disponible",
+        }))
+    return out
+
+
+async def _crear_lote(db: AsyncSession, v: dict, filename: str, user_id: uuid.UUID) -> Lot:
+    from datetime import date as _date
+    lot = Lot(
+        product_id=v["product_id"], lot_number=v["lot_number"], supplier_id=v["supplier_id"],
+        warehouse_id=v["warehouse_id"], initial_quantity=v["quantity"], current_quantity=v["quantity"],
+        unit_cost=v["unit_cost"], purchase_price=round(v["quantity"] * v["unit_cost"], 2),
+        invoice_number=v["invoice_number"], expiry_date=_date.fromisoformat(v["expiry_date"]),
+        received_date=_date.fromisoformat(v["received_date"]), status=v["status"], notes=v["notes"],
+        created_by=user_id,
+    )
+    db.add(lot)
+    await db.flush()
+    db.add(InventoryMovement(
+        lot_id=lot.id, movement_type="entrada", quantity=v["quantity"], unit_cost_at_movement=v["unit_cost"],
+        reason=f"Stock inicial (carga masiva desde «{filename}»)"[:500], reference_document=v["invoice_number"],
+        warehouse_id=v["warehouse_id"], created_by=user_id,
+    ))
+    await db.flush()
+    return lot
+
+
 async def importar(db: AsyncSession, tipo: Tipo, content: bytes, filename: str, user_id: uuid.UUID) -> dict:
+    if tipo == "lots":
+        from app.services.period_service import verificar_periodo_abierto
+        await verificar_periodo_abierto(db, hoy_bogota(), "cargar stock inicial")
     analisis = await analizar(db, tipo, content, filename)
     nuevos = [r for r in analisis["rows"] if r["status"] == "nuevo"]
     creados = []
     actor = await nombre_usuario(db, user_id)
     for r in nuevos:
         v = dict(r["values"])
+        if tipo == "lots":
+            obj = await _crear_lote(db, v, filename, user_id)
+            await registrar_auditoria(
+                db, user_id=user_id, action="create", entity_type="lot", entity_id=obj.id,
+                new_values={k: x for k, x in v.items()},
+                description=(f"{actor} cargó el lote {v['lot_number']} de «{r['label'].split(' · lote ')[0]}» "
+                             f"({v['quantity']:g} unidades) como stock inicial desde «{filename}»."),
+            )
+            creados.append(r["label"])
+            continue
         if tipo == "products":
             from datetime import date as _date
             inv_fecha = _date.fromisoformat(v["invima_expiry_date"]) if v["invima_expiry_date"] else None
@@ -308,8 +473,12 @@ async def importar(db: AsyncSession, tipo: Tipo, content: bytes, filename: str, 
                                   new_values={k: (str(x) if hasattr(x, "isoformat") else x) for k, x in v.items()},
                                   description=desc)
         creados.append(r["label"])
-    if tipo == "products" and creados:
+    if tipo in ("products", "lots") and creados:
         await inventory_service.refrescar_stock(db)
+    if tipo == "lots" and creados:
+        from app.services import alert_service
+        async with db.begin_nested():
+            await alert_service.generar_todas(db)
     if tipo == "procedures" and creados:
         await costing_service.recalcular_asignaciones(db)
     s = analisis["summary"]

@@ -10,6 +10,7 @@ import { useSaveSupplier, useSupplier } from '@/hooks/usePurchasing';
 import { getErrorMessage } from '@/lib/errors';
 import { emptyToNull } from '@/lib/forms';
 import type { FieldErrors } from '@/lib/forms';
+import { PageSkeleton } from '@/components/ui/Skeleton';
 
 type Field =
   | 'code'
@@ -126,9 +127,7 @@ export default function SupplierFormPage() {
 
   if (isEdit && supplier.isLoading) {
     return (
-      <div className="flex items-center justify-center py-20 text-slate-500">
-        <Loader2 className="mr-2 h-5 w-5 animate-spin text-primary-500" aria-hidden /> Cargando…
-      </div>
+      <PageSkeleton label="Cargando…" />
     );
   }
 

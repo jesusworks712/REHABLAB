@@ -19,6 +19,8 @@ class LabSection(Base):
     code: Mapped[str | None] = mapped_column(String(20), unique=True)
     description: Mapped[str | None] = mapped_column(Text)
     responsible_user_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
+    # Texto del área en los informes de Enterprise ("QUIM QUIMICA"), migración 009
+    enterprise_name: Mapped[str | None] = mapped_column(String(200))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(default=ahora_utc)
 
@@ -82,6 +84,10 @@ class Product(Base):
 
     # Clasificación
     is_reagent: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Tipo para agrupar el Kardex como el formato del laboratorio (migración 015); NULL = sin clasificar
+    product_type: Mapped[str | None] = mapped_column(String(30))
+    # Clasificación del riesgo del registro INVIMA (I, IIa, IIb, III…)
+    risk_class: Mapped[str | None] = mapped_column(String(10))
     is_controlled: Mapped[bool] = mapped_column(Boolean, default=False)
     requires_refrigeration: Mapped[bool] = mapped_column(Boolean, default=False)
     storage_temperature_min: Mapped[float | None] = mapped_column(Numeric(5, 2))

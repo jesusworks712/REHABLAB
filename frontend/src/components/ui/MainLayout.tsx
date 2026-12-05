@@ -80,11 +80,11 @@ function HelpButton() {
       {open && (
         <div className="absolute right-0 z-30 mt-2 w-72 animate-fade-in rounded-xl border border-line bg-white p-4 text-sm shadow-card-hover">
           <p className="font-semibold text-ink">Ayuda rápida</p>
-          <ul className="mt-2 space-y-1.5 text-xs text-muted">
-            <li>• La búsqueda lleva a reactivos, lotes o procedimientos con el texto ya filtrado.</li>
-            <li>• La campana muestra las alertas activas (vencimientos, stock, INVIMA y contratos).</li>
-            <li>• Contrae el menú con el botón de abajo a la izquierda.</li>
-            <li>• Si olvidaste tu contraseña, pídele al administrador que la restablezca.</li>
+          <ul className="mt-2 list-disc space-y-1.5 pl-4 text-xs text-muted marker:text-slate-300">
+            <li>La búsqueda lleva a reactivos, lotes o procedimientos con el texto ya filtrado.</li>
+            <li>La campana muestra las alertas activas (vencimientos, stock, INVIMA y contratos).</li>
+            <li>Contrae el menú con el botón de abajo a la izquierda.</li>
+            <li>Si olvidaste tu contraseña, pídele al administrador que la restablezca.</li>
           </ul>
           <p className="mt-3 border-t border-slate-100 pt-2 text-[11px] text-slate-400">RehabLab · complemento de SKYLAB</p>
         </div>
@@ -129,6 +129,9 @@ export default function MainLayout() {
 
   return (
     <div className="min-h-screen bg-canvas">
+      <a href="#contenido" className="skip-link">
+        Saltar al contenido
+      </a>
       <Sidebar mobileOpen={menuOpen} onClose={() => setMenuOpen(false)} collapsed={collapsed} onToggleCollapsed={toggleCollapsed} />
 
       <div className={clsx('transition-[padding] duration-300 ease-in-out print:pl-0 md:pl-rail', collapsed ? 'lg:pl-rail' : 'lg:pl-sidebar')}>
@@ -163,7 +166,7 @@ export default function MainLayout() {
           </div>
         </header>
 
-        <main className="mx-auto max-w-7xl px-4 py-5 sm:px-6 lg:px-8 print:max-w-none print:p-0">
+        <main id="contenido" tabIndex={-1} className="mx-auto max-w-7xl px-4 py-5 focus:outline-none sm:px-6 lg:px-8 print:max-w-none print:p-0">
           {crumbs.length > 0 && (
             <nav aria-label="Ruta" className="mb-4 print:hidden">
               <ol className="flex flex-wrap items-center gap-1.5 text-xs text-muted">

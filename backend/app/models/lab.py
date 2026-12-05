@@ -8,7 +8,7 @@ import uuid
 from datetime import date, datetime
 
 from sqlalchemy import BigInteger, Boolean, Date, Enum, ForeignKey, Integer, Numeric, String, Text
-from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.dialects.postgresql import ARRAY, BYTEA, JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -128,6 +128,20 @@ class ProductionImport(Base):
     unmatched_records: Mapped[int] = mapped_column(Integer, default=0)
     imported_by: Mapped[uuid.UUID | None] = _user_fk()
     notes: Mapped[str | None] = mapped_column(Text)
+    # Migración 009: 'cubo' (archivo genérico) o 'enterprise' (informe de estadísticas de Enterprise)
+    source: Mapped[str] = mapped_column(String(20), default="cubo")
+    enterprise_format: Mapped[str | None] = mapped_column(String(20))
+    enterprise_user: Mapped[str | None] = mapped_column(String(100))
+    start_date: Mapped[date | None] = mapped_column(Date)
+    end_date: Mapped[date | None] = mapped_column(Date)
+    total_tests: Mapped[int | None] = mapped_column(Integer)
+    total_orders: Mapped[int | None] = mapped_column(Integer)
+    total_patient_price: Mapped[float | None] = mapped_column(Numeric(15, 2))
+    sheets: Mapped[list | None] = mapped_column(JSONB)
+    # Migración 010: anulada = no cuenta en ningún cálculo, pero queda en el historial
+    voided_at: Mapped[datetime | None] = mapped_column()
+    voided_by: Mapped[uuid.UUID | None] = _user_fk()
+    void_reason: Mapped[str | None] = mapped_column(Text)
 
     period = relationship("AccountingPeriod")
 
@@ -149,6 +163,9 @@ class ProductionRecord(Base):
     unit_price: Mapped[float | None] = mapped_column(Numeric(14, 2))
     performed_date: Mapped[date | None] = mapped_column(Date)
     order_number: Mapped[str | None] = mapped_column(String(50))
+    # Migración 009 (Enterprise): órdenes y lo que pagaron los pacientes (no es la tarifa del contrato)
+    orders: Mapped[int | None] = mapped_column(Integer)
+    patient_price: Mapped[float | None] = mapped_column(Numeric(15, 2))
     created_at: Mapped[datetime] = mapped_column(default=ahora_utc)
 
 
@@ -224,3 +241,157 @@ class SectionTransfer(Base):
     created_at: Mapped[datetime] = mapped_column(default=ahora_utc)
 
     lot = relationship("Lot", foreign_keys=[lot_id])
+
+
+class PhysicalCount(Base):
+    """Conteo físico de una bodega o nevera (migración 012; tabla physical_inventories)."""
+
+    __tablename__ = "physical_inventories"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    warehouse_id: Mapped[int] = mapped_column(ForeignKey("warehouses.id"), nullable=False)
+    performed_date: Mapped[date] = mapped_column(Date, nullable=False)
+    performed_by: Mapped[uuid.UUID | None] = _user_fk()
+    status: Mapped[str] = mapped_column(String(20), default="en_proceso", nullable=False)
+    notes: Mapped[str | None] = mapped_column(Text)
+    closed_at: Mapped[datetime | None] = mapped_column()
+    closed_by: Mapped[uuid.UUID | None] = _user_fk()
+    created_at: Mapped[datetime] = mapped_column(default=ahora_utc)
+    updated_at: Mapped[datetime] = mapped_column(default=ahora_utc, onupdate=ahora_utc)
+
+    items: Mapped[list["PhysicalCountItem"]] = relationship(back_populates="count", order_by="PhysicalCountItem.id")
+
+
+class PhysicalCountItem(Base):
+    """Un lote dentro del conteo: lo que dice el sistema vs lo contado (NULL = sin contar)."""
+
+    __tablename__ = "physical_inventory_items"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    physical_inventory_id: Mapped[int] = mapped_column(ForeignKey("physical_inventories.id"), nullable=False)
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id"), nullable=False)
+    lot_id: Mapped[int | None] = mapped_column(ForeignKey("lots.id"))
+    system_quantity: Mapped[float] = mapped_column(Numeric(12, 4), nullable=False)
+    counted_quantity: Mapped[float | None] = mapped_column(Numeric(12, 4))
+    unit_cost: Mapped[float | None] = mapped_column(Numeric(14, 4))
+    adjustment_applied: Mapped[bool] = mapped_column(Boolean, default=False)
+    adjusted_at: Mapped[datetime | None] = mapped_column()
+    adjusted_by: Mapped[uuid.UUID | None] = _user_fk()
+    notes: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(default=ahora_utc)
+
+    count: Mapped[PhysicalCount] = relationship(back_populates="items")
+
+
+# ---------------------------------------------------------------- Bodega (migración 014)
+class ReagentRequest(Base):
+    """Solicitud de reactivos/insumos del bacteriólogo a la bodega (pendiente → entregada,
+    rechazada o cancelada). La entrega sale de lotes concretos y entra al Kardex de quien pidió."""
+
+    __tablename__ = "reagent_requests"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    requested_by: Mapped[uuid.UUID] = _user_fk(False)
+    section_id: Mapped[int | None] = mapped_column(ForeignKey("lab_sections.id"))
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="pendiente")
+    notes: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(default=ahora_utc)
+    resolved_by: Mapped[uuid.UUID | None] = _user_fk()
+    resolved_at: Mapped[datetime | None] = mapped_column()
+    resolution_notes: Mapped[str | None] = mapped_column(Text)
+
+    items: Mapped[list["ReagentRequestItem"]] = relationship(
+        back_populates="request", order_by="ReagentRequestItem.id", cascade="all, delete-orphan")
+
+
+class ReagentRequestItem(Base):
+    __tablename__ = "reagent_request_items"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    request_id: Mapped[int] = mapped_column(ForeignKey("reagent_requests.id", ondelete="CASCADE"), nullable=False)
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id"), nullable=False)
+    quantity: Mapped[float] = mapped_column(Numeric(12, 4), nullable=False)
+    delivered_quantity: Mapped[float] = mapped_column(Numeric(12, 4), nullable=False, default=0)
+
+    request: Mapped[ReagentRequest] = relationship(back_populates="items")
+    deliveries: Mapped[list["ReagentRequestDelivery"]] = relationship(
+        back_populates="item", order_by="ReagentRequestDelivery.id", cascade="all, delete-orphan")
+
+
+class ReagentRequestDelivery(Base):
+    """Lo entregado de un ítem desde un lote: enlaza la salida de inventario y el ingreso al Kardex."""
+
+    __tablename__ = "reagent_request_deliveries"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    item_id: Mapped[int] = mapped_column(ForeignKey("reagent_request_items.id", ondelete="CASCADE"), nullable=False)
+    lot_id: Mapped[int] = mapped_column(ForeignKey("lots.id"), nullable=False)
+    quantity: Mapped[float] = mapped_column(Numeric(12, 4), nullable=False)
+    movement_id: Mapped[int | None] = mapped_column(ForeignKey("inventory_movements.id"))
+    kardex_entry_id: Mapped[int | None] = mapped_column(ForeignKey("kardex_entries.id"))
+    created_at: Mapped[datetime] = mapped_column(default=ahora_utc)
+
+    item: Mapped[ReagentRequestItem] = relationship(back_populates="deliveries")
+
+
+class StorageTemperatureLog(Base):
+    """Lectura de temperatura de una nevera/congelador: una por día y turno (am 7:00, pm 14:00)."""
+
+    __tablename__ = "storage_temperature_logs"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    warehouse_id: Mapped[int] = mapped_column(ForeignKey("warehouses.id"), nullable=False)
+    reading_date: Mapped[date] = mapped_column(Date, nullable=False)
+    shift: Mapped[str] = mapped_column(String(2), nullable=False)
+    temperature: Mapped[float] = mapped_column(Numeric(5, 2), nullable=False)
+    min_allowed: Mapped[float | None] = mapped_column(Numeric(5, 2))
+    max_allowed: Mapped[float | None] = mapped_column(Numeric(5, 2))
+    out_of_range: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    action_taken: Mapped[str | None] = mapped_column(Text)
+    recorded_by: Mapped[uuid.UUID] = _user_fk(False)
+    recorded_at: Mapped[datetime] = mapped_column(default=ahora_utc)
+    corrected_by: Mapped[uuid.UUID | None] = _user_fk()
+    corrected_at: Mapped[datetime | None] = mapped_column()
+    correction_reason: Mapped[str | None] = mapped_column(Text)
+
+
+class PurchaseInvoice(Base):
+    """Factura o remisión que sube la bodega (archivo en la base, entra en los backups). Migración 015."""
+
+    __tablename__ = "purchase_invoices"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    purchase_order_id: Mapped[int | None] = mapped_column(ForeignKey("purchase_orders.id"))
+    invoice_number: Mapped[str | None] = mapped_column(String(50))
+    file_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    content_type: Mapped[str] = mapped_column(String(100), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    content: Mapped[bytes] = mapped_column(BYTEA, nullable=False, deferred=True)
+    notes: Mapped[str | None] = mapped_column(Text)
+    uploaded_by: Mapped[uuid.UUID] = _user_fk(False)
+    uploaded_at: Mapped[datetime] = mapped_column(default=ahora_utc)
+
+
+class SupplyNotice(Base):
+    """Aviso entre roles: «se está acabando» (bacteriólogo → bodega), «hace falta pedir» (bodega →
+    coordinación y estadística), «llegó factura»… Abierto → atendido con respuesta. Migración 015."""
+
+    __tablename__ = "supply_notices"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    priority: Mapped[str] = mapped_column(String(10), nullable=False, default="normal")
+    target_roles: Mapped[list[str]] = mapped_column(ARRAY(Text), nullable=False)
+    message: Mapped[str] = mapped_column(Text, nullable=False)
+    product_id: Mapped[int | None] = mapped_column(ForeignKey("products.id"))
+    section_id: Mapped[int | None] = mapped_column(ForeignKey("lab_sections.id"))
+    purchase_order_id: Mapped[int | None] = mapped_column(ForeignKey("purchase_orders.id"))
+    invoice_id: Mapped[int | None] = mapped_column(ForeignKey("purchase_invoices.id"))
+    parent_id: Mapped[int | None] = mapped_column(ForeignKey("supply_notices.id"))
+    status: Mapped[str] = mapped_column(String(10), nullable=False, default="abierto")
+    created_by: Mapped[uuid.UUID] = _user_fk(False)
+    created_at: Mapped[datetime] = mapped_column(default=ahora_utc)
+    attended_by: Mapped[uuid.UUID | None] = _user_fk()
+    attended_at: Mapped[datetime | None] = mapped_column()
+    response: Mapped[str | None] = mapped_column(Text)

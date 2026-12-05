@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from sqlalchemy import String, Integer, BigInteger, Numeric, Boolean, ForeignKey, Text, Enum
+from sqlalchemy import String, Integer, BigInteger, Numeric, Boolean, ForeignKey, Text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy import DateTime
@@ -22,6 +22,12 @@ class Procedure(Base):
     estimated_minutes: Mapped[int | None] = mapped_column(Integer)
     requires_specialist: Mapped[bool] = mapped_column(Boolean, default=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Creado solo al importar Enterprise un CUPS desconocido: falta revisarlo (migración 009)
+    needs_review: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Controles/calibraciones/validaciones por mes del examen, en pruebas (migración 010)
+    monthly_controls: Mapped[int] = mapped_column(Integer, default=0)
+    # Reactivo principal para el plan de compras; None = automático (migración 010)
+    main_product_id: Mapped[int | None] = mapped_column(ForeignKey("products.id"))
     created_at: Mapped[datetime] = mapped_column(default=ahora_utc)
     updated_at: Mapped[datetime] = mapped_column(default=ahora_utc, onupdate=ahora_utc)
 

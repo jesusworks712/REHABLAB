@@ -15,7 +15,8 @@ from app.models.alert import Alert
 from app.models.audit import AuditLog
 from app.models.lab import (
     AccountingPeriod, BacteriologistSection, EquipmentProcedure, IncidentType, KardexEntry, LabEquipment,
-    MonthlyReconciliation, OrderingStatistic, ProductionImport, ProductionRecord, SectionTransfer,
+    MonthlyReconciliation, OrderingStatistic, PhysicalCount, PhysicalCountItem, ProductionImport, ProductionRecord,
+    ReagentRequest, ReagentRequestDelivery, ReagentRequestItem, SectionTransfer, StorageTemperatureLog, PurchaseInvoice, SupplyNotice,
 )
 
 __all__ = [
@@ -32,4 +33,7 @@ __all__ = [
     "PurchaseOrder", "PurchaseOrderItem",
     "LabEquipment", "EquipmentProcedure", "BacteriologistSection", "KardexEntry", "AccountingPeriod", "IncidentType",
     "ProductionImport", "ProductionRecord", "OrderingStatistic", "MonthlyReconciliation", "SectionTransfer",
+    "ReagentRequest", "ReagentRequestItem", "ReagentRequestDelivery", "StorageTemperatureLog",
+    "PurchaseInvoice", "SupplyNotice",
+    "PhysicalCount", "PhysicalCountItem",
 ]

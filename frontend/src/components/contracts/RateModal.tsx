@@ -120,7 +120,7 @@ export default function RateModal({ open, onClose, contractId, rate, existingPro
         />
         {preview != null && cost != null && cost > 0 && (
           <p className={`rounded-lg px-3 py-2 text-sm ${preview < 0 ? 'bg-danger-50 text-danger-700' : 'bg-primary-50 text-primary-800'}`}>
-            Costo estimado actual {formatCOP(cost)} → margen {formatCOP(preview)} ({((preview / (value as number)) * 100).toFixed(1).replace('.', ',')} %)
+            Costo estimado actual {formatCOP(cost)} → margen {formatCOP(preview)} ({((preview / (value as number)) * 100).toFixed(1).replace('.', ',')} %)
             {preview < 0 && ' — esta tarifa da pérdida'}
           </p>
         )}

@@ -47,7 +47,9 @@ export default function PurchaseOrderListPage() {
     search: search || undefined,
     page,
   });
-  const suppliers = useSupplierList({ active: '', per_page: 200 });
+  // El auxiliar ve pedidos (para recibirlos) pero no el módulo de proveedores: sin filtro por proveedor
+  const verProveedores = permissions.viewSuppliers(user?.role);
+  const suppliers = useSupplierList({ active: '', per_page: 200 }, verProveedores);
   const generate = useGenerateOrders();
   const canEdit = permissions.editOrders(user?.role);
 
@@ -131,14 +133,16 @@ export default function PurchaseOrderListPage() {
               placeholder="Todos los estados"
               options={(Object.keys(ORDER_STATUS) as OrderStatus[]).map((s) => ({ value: s, label: ORDER_STATUS[s].label }))}
             />
-            <SelectField
-              aria-label="Filtrar por proveedor"
-              className="sm:w-56"
-              value={supplierId}
-              onChange={(v) => update({ proveedor: v || null })}
-              placeholder="Todos los proveedores"
-              options={(suppliers.data?.data ?? []).map((s) => ({ value: s.id, label: s.business_name }))}
-            />
+            {verProveedores && (
+              <SelectField
+                aria-label="Filtrar por proveedor"
+                className="sm:w-56"
+                value={supplierId}
+                onChange={(v) => update({ proveedor: v || null })}
+                placeholder="Todos los proveedores"
+                options={(suppliers.data?.data ?? []).map((s) => ({ value: s.id, label: s.business_name }))}
+              />
+            )}
             <label className="flex items-center gap-2 text-sm text-slate-600">
               Desde
               <input type="date" className="input w-40" value={from} max={to || undefined} onChange={(e) => update({ desde: e.target.value || null })} />

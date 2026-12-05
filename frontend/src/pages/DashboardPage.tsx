@@ -22,13 +22,17 @@ import ChartFrame from '@/components/charts/ChartFrame';
 import MonthlyTrendChart, { MonthlyTrendTable } from '@/components/charts/MonthlyTrendChart';
 import ProfitByContractChart, { ProfitByContractTable } from '@/components/charts/ProfitByContractChart';
 import TopProceduresPanel from '@/components/dashboard/TopProceduresPanel';
+import AttentionStrip from '@/components/dashboard/AttentionStrip';
+import type { AttentionItem } from '@/components/dashboard/AttentionStrip';
+import ExpiryTimeline from '@/components/dashboard/ExpiryTimeline';
 import ActionMenu from '@/components/ui/ActionMenu';
 import AlertCard from '@/components/ui/AlertCard';
 import { ExpiryBadge } from '@/components/ui/Badge';
 import DataTable from '@/components/ui/DataTable';
 import type { Column } from '@/components/ui/DataTable';
 import QuickAccessCard from '@/components/ui/QuickAccessCard';
-import StatCard, { TrendIndicator } from '@/components/ui/StatCard';
+import { Skeleton } from '@/components/ui/Skeleton';
+import { TrendIndicator } from '@/components/ui/StatCard';
 import type { StatTrend } from '@/components/ui/StatCard';
 import StatusBadge, { stockStatus } from '@/components/ui/StatusBadge';
 import type { StockStatus } from '@/components/ui/StatusBadge';
@@ -77,7 +81,7 @@ const lossColumns: Column<LossProcedure>[] = [
     header: 'Pérdida',
     align: 'right',
     render: (p) => (
-      <span className="font-medium tabular-nums text-danger-700" title={`${formatNumber(p.margin_percentage)} %`}>
+      <span className="font-medium tabular-nums text-danger-700" title={`${formatNumber(p.margin_percentage)} %`}>
         {formatCOP(p.margin)}
       </span>
     ),
@@ -152,13 +156,13 @@ function SectionCard({ title, icon: Icon, action, children, className }: { title
 function alertAction(a: Alert): { label: string; to: string } {
   switch (a.alert_type) {
     case 'stock_minimo':
-      return { label: 'Reabastecer →', to: a.product_id ? `/productos/${a.product_id}` : '/alertas?tipo=stock_minimo' };
+      return { label: 'Reabastecer', to: a.product_id ? `/productos/${a.product_id}` : '/alertas?tipo=stock_minimo' };
     case 'vencimiento_lote':
-      return { label: 'Revisar →', to: a.product_id ? `/productos/${a.product_id}` : '/alertas?tipo=vencimiento_lote' };
+      return { label: 'Revisar', to: a.product_id ? `/productos/${a.product_id}` : '/alertas?tipo=vencimiento_lote' };
     case 'vencimiento_contrato':
-      return { label: 'Ver contrato →', to: a.contract_id ? `/contratos/${a.contract_id}` : '/alertas' };
+      return { label: 'Ver contrato', to: a.contract_id ? `/contratos/${a.contract_id}` : '/alertas' };
     default:
-      return { label: 'Ver →', to: a.product_id ? `/productos/${a.product_id}` : '/alertas' };
+      return { label: 'Ver detalle', to: a.product_id ? `/productos/${a.product_id}` : '/alertas' };
   }
 }
 
@@ -272,6 +276,70 @@ export default function DashboardPage() {
   const pctNow = rev && mar && rev.current ? (mar.current / rev.current) * 100 : null;
   const pctPrev = rev && mar && rev.previous && mar.previous != null ? (mar.previous / rev.previous) * 100 : null;
 
+  // Franja "Requiere atención hoy"
+  const lots = d?.expiring_lots ?? [];
+  const soon = lots.filter((l) => l.days_until_expiry >= 0 && l.days_until_expiry <= 7);
+  const expired = lots.filter((l) => l.days_until_expiry < 0);
+  const soonValue = soon.reduce((s, l) => s + l.value_at_risk, 0);
+  const critical = inventoryRows.filter((r) => r.status === 'critico').length;
+  const low = inventoryRows.filter((r) => r.status === 'bajo').length;
+  const losses = d?.loss_procedures ?? [];
+  const lossTotal = losses.reduce((s, p) => s + p.margin, 0);
+  const attention: AttentionItem[] = [
+    {
+      key: 'vencen',
+      label: soon.length || !expired.length ? 'Lotes que vencen esta semana' : 'Lotes vencidos en bodega',
+      value: formatNumber(soon.length || expired.length),
+      detail: soon.length
+        ? [`${formatCOP(soonValue)} en juego`, expired.length ? `${expired.length} ya vencidos por descartar` : null]
+            .filter(Boolean)
+            .join('; ')
+        : expired.length
+          ? 'Por descartar; nada más vence en 7 días'
+          : 'Nada vence en los próximos 7 días',
+      tone: soon.length || expired.length ? 'urgent' : 'clear',
+      to: '/inventario/lotes',
+      action: 'Ver lotes',
+    },
+    {
+      key: 'stock',
+      label: 'Reactivos sin stock útil',
+      value: formatNumber(critical),
+      detail: low ? `${low} más por debajo del mínimo` : critical ? 'Los demás están sobre el mínimo' : 'Todos sobre el mínimo',
+      tone: critical || low ? 'urgent' : 'clear',
+      to: '/alertas?tipo=stock_minimo',
+      action: permissions.editOrders(role) ? 'Revisar y pedir' : 'Ver alertas de stock',
+    },
+    finance
+      ? {
+          key: 'perdida',
+          label: 'Exámenes que dan pérdida',
+          value: losses.length >= 8 ? '8 o más' : formatNumber(losses.length),
+          detail: losses.length ? `${formatCOP(lossTotal)} en 90 días, por procedimiento y contrato` : 'Ninguno en los últimos 90 días',
+          tone: losses.length ? 'urgent' : 'clear',
+          to: '/costeo',
+          action: 'Ver costo por prueba',
+        }
+      : {
+          key: 'criticas',
+          label: 'Alertas críticas',
+          value: formatNumber(k?.critical_alerts ?? 0),
+          detail: k ? `${formatNumber(k.active_alerts)} alertas activas en total` : '',
+          tone: k?.critical_alerts ? 'urgent' : 'clear',
+          to: '/alertas?nivel=critical',
+          action: 'Ver alertas',
+        },
+    {
+      key: 'valor',
+      label: 'Valor del inventario',
+      value: formatCOP(k?.inventory_value),
+      detail: `${formatNumber(products.data?.total ?? 0)} reactivos activos, a costo promedio`,
+      tone: 'neutral',
+      to: '/productos',
+      action: 'Ver inventario',
+    },
+  ];
+
   const quickAccess = [
     { to: '/productos', title: 'Inventario', description: 'Reactivos, lotes y existencias', icon: Package, color: 'blue' as const, show: permissions.viewInventory(role) },
     { to: '/costeo', title: 'Costeo', description: 'Costo real por prueba', icon: Calculator, color: 'violet' as const, show: finance },
@@ -283,76 +351,33 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      {/* 4.1 Bienvenida */}
-      <section className="relative overflow-hidden rounded-xl bg-gradient-to-r from-brand to-brand-hover px-6 py-7 text-white shadow-card sm:px-8">
-        <FlaskConical className="pointer-events-none absolute -right-6 -top-6 h-40 w-40 rotate-12 text-white/5" aria-hidden />
-        <FlaskConical className="pointer-events-none absolute bottom-[-2.5rem] right-40 hidden h-28 w-28 -rotate-12 text-white/5 md:block" aria-hidden />
-        <div className="relative flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
-          <div>
-            <h1 className="text-2xl font-bold sm:text-3xl">¡Bienvenido a RehabLab!</h1>
-            <p className="mt-1 text-sm text-white/75 sm:text-base">Control total de inventario, consumo y rentabilidad de su laboratorio</p>
-          </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-brand shadow-sm">{todayLabel}</span>
-            {permissions.registerExams(role) && (
-              <Link to="/exams/register" className="btn bg-accent text-white shadow-sm hover:bg-accent-hover">
-                <Plus className="h-4 w-4" aria-hidden /> Nuevo Registro
-              </Link>
-            )}
-          </div>
+      {/* Encabezado compacto: el espacio de arriba es para lo urgente, no para un saludo */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-ink">Hoy en el laboratorio</h1>
+          <p className="mt-1 text-sm text-muted">{todayLabel}. Primero lo urgente; el inventario completo y los costos, más abajo.</p>
         </div>
-      </section>
+        {permissions.registerExams(role) && (
+          <Link to="/exams/register" className="btn-primary self-start sm:self-auto">
+            <Plus className="h-4 w-4" aria-hidden /> Registrar examen
+          </Link>
+        )}
+      </div>
 
       {overview.isError && (
-        <div className="flex items-center gap-2 rounded-lg bg-danger-50 px-4 py-3 text-sm text-danger-700">
-          <AlertTriangle className="h-4 w-4" aria-hidden /> No se pudo cargar el dashboard. Intenta recargar la página.
+        <div role="alert" className="flex items-center gap-2 rounded-lg border border-danger-500/30 bg-danger-50 px-4 py-3 text-sm text-danger-700">
+          <AlertTriangle className="h-4 w-4" aria-hidden /> No se pudo cargar el panel. Recarga la página; si sigue igual, revisa que el backend esté corriendo.
         </div>
       )}
 
-      {/* 4.2 KPIs */}
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        <StatCard
-          label="Valor del Inventario"
-          value={formatCOP(k?.inventory_value)}
-          icon={Package}
-          color="green"
-          loading={loading}
-          to="/productos"
-          detail="Costo promedio ponderado"
-        />
-        <StatCard
-          label="Reactivos Activos"
-          value={formatNumber(products.data?.total)}
-          icon={FlaskConical}
-          color="blue"
-          loading={products.isLoading}
-          to="/productos"
-          detail={k && (k.low_stock_products > 0 ? `${k.low_stock_products} con stock bajo` : 'Todos sobre el mínimo')}
-        />
-        <StatCard
-          label="Por Vencer (30 días)"
-          value={formatNumber(k?.expiring_lots_30d)}
-          icon={AlertTriangle}
-          color={k && k.expiring_lots_30d > 0 ? 'red' : 'orange'}
-          loading={loading}
-          to="/alertas?tipo=vencimiento_lote"
-          detail={k && (k.expiring_lots_30d > 0 ? `${formatCOP(k.value_at_risk_30d)} en riesgo` : 'Ninguno en 30 días')}
-        />
-        <StatCard
-          label="Alertas activas"
-          value={formatNumber(k?.active_alerts)}
-          icon={Bell}
-          color="red"
-          loading={loading}
-          to="/alertas"
-          detail={k && `${k.critical_alerts} críticas`}
-        />
-      </div>
+      <AttentionStrip items={attention} loading={loading || products.isLoading} />
+
+      <ExpiryTimeline lots={d?.expiring_lots} loading={loading} atRisk={d?.expiring_value_90d} expiredValue={d?.expired_value} />
 
       {/* 4.3 Contenido principal */}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,7fr)_minmax(0,3fr)]">
         <SectionCard
-          title="Inventario de Reactivos y Consumibles"
+          title="Inventario de reactivos y consumibles"
           icon={Package}
           action={
             <label className="flex items-center gap-2">
@@ -383,7 +408,7 @@ export default function DashboardPage() {
 
         <div className="min-w-0 space-y-6">
           <SectionCard
-            title="Alertas y Acciones Rápidas"
+            title="Alertas recientes"
             icon={Bell}
             action={
               <Link to="/alertas" className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-semibold text-primary-700 hover:underline">
@@ -395,7 +420,7 @@ export default function DashboardPage() {
               {alerts.isLoading ? (
                 <div className="space-y-3 py-4">
                   {[0, 1, 2].map((i) => (
-                    <div key={i} className="h-12 animate-pulse rounded-lg bg-slate-100" />
+                    <Skeleton key={i} className="h-12" />
                   ))}
                 </div>
               ) : alerts.data?.data.length ? (
@@ -425,7 +450,7 @@ export default function DashboardPage() {
 
           {finance && (
             <SectionCard
-              title="Costos y Rentabilidad"
+              title="Costos y rentabilidad del mes"
               icon={Calculator}
               action={
                 <Link to={permissions.supplyReports(role) ? '/reportes' : '/contratos'} className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-semibold text-primary-700 hover:underline">
@@ -443,7 +468,7 @@ export default function DashboardPage() {
                 <div className="py-4">
                   <dt className="text-sm text-muted">Rentabilidad</dt>
                   <dd className="mt-0.5 text-2xl font-bold tabular-nums text-ink">
-                    {loading ? '…' : pctNow != null ? `${pctNow.toLocaleString('es-CO', { maximumFractionDigits: 1 })} %` : '—'}
+                    {loading ? '…' : pctNow != null ? `${pctNow.toLocaleString('es-CO', { maximumFractionDigits: 1 })} %` : '—'}
                   </dd>
                   {pctNow != null && pctPrev != null && (
                     <TrendIndicator

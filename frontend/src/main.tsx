@@ -7,6 +7,11 @@ import { BrowserRouter } from 'react-router-dom';
 
 import App from './App';
 import { AuthProvider } from './hooks/useAuth';
+// Fuente empaquetada en el proyecto (sin internet en el laboratorio): solo latín y los pesos que se usan
+import '@fontsource/ibm-plex-sans/latin-400.css';
+import '@fontsource/ibm-plex-sans/latin-500.css';
+import '@fontsource/ibm-plex-sans/latin-600.css';
+import '@fontsource/ibm-plex-sans/latin-700.css';
 import './styles/index.css';
 
 const queryClient = new QueryClient({

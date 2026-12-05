@@ -19,7 +19,7 @@ from app.services.exceptions import BusinessRuleError, ConflictError, NotFoundEr
 
 ROLES_TXT = {
     "admin": "Administrador", "coordinador": "Coordinador(a)", "auxiliar": "Auxiliar", "compras": "Compras",
-    "gerencia": "Gerencia", "auditor": "Auditor", "bacteriologo": "Bacteriólogo(a)",
+    "gerencia": "Gerencia", "auditor": "Auditor", "bacteriologo": "Bacteriólogo(a)", "estadistica": "Estadística",
 }
 
 

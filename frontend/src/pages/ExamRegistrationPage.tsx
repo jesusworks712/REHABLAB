@@ -289,7 +289,7 @@ function RegistrationResult({
   const first = result.exams[0];
   const lotChanges = result.consumption.length > new Set(result.consumption.map((c) => c.product_id)).size;
   return (
-    <section className="card mb-5 border-l-4 border-l-success-500 p-5" role="status">
+    <section className="mb-5 rounded-xl border border-success-500/30 bg-success-50 p-5 shadow-card" role="status">
       <div className="flex items-start justify-between gap-3">
         <div className="flex gap-3">
           <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-success-700" aria-hidden />
@@ -318,7 +318,7 @@ function RegistrationResult({
 
       <div className="mt-4 overflow-x-auto">
         <table className="min-w-full text-sm">
-          <thead className="text-left text-xs uppercase tracking-wide text-slate-500">
+          <thead className="text-left text-xs text-slate-600">
             <tr>
               <th className="py-1.5 pr-3">Insumo</th>
               <th className="py-1.5 pr-3">Lote</th>

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import clsx from 'clsx';
-import { ArrowLeft, Loader2, Plus, X } from 'lucide-react';
+import { ArrowLeft, Loader2, Mail, Plus, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Link, useParams } from 'react-router-dom';
 
@@ -18,6 +18,7 @@ import { permissions } from '@/lib/permissions';
 import SkylabTypeFields from '@/components/suppliers/SkylabTypeFields';
 import { INCIDENT_SEVERITY, INCIDENT_TYPES, IncidentSeverityBadge } from '@/lib/purchasing';
 import type { IncidentSeverity, SkylabCategory, SupplierDetail, SupplierIncident } from '@/types';
+import { PageSkeleton } from '@/components/ui/Skeleton';
 
 /** Categoría SKYLAB de un incidente; los antiguos sin código quedan en "otro". */
 type CategoryFilter = 'Oportunidad' | 'Calidad' | 'otro';
@@ -159,9 +160,7 @@ export default function SupplierIncidentsPage() {
 
   if (supplier.isLoading) {
     return (
-      <div className="flex items-center justify-center py-20 text-slate-500">
-        <Loader2 className="mr-2 h-5 w-5 animate-spin text-primary-500" aria-hidden /> Cargando incidentes…
-      </div>
+      <PageSkeleton label="Cargando incidentes…" />
     );
   }
   if (supplier.isError || !supplier.data) {
@@ -236,7 +235,7 @@ export default function SupplierIncidentsPage() {
         </div>
         <div className="relative overflow-x-auto">
           <table className="min-w-full text-sm">
-            <thead className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+            <thead className="bg-slate-50 text-left text-xs font-semibold text-slate-600">
               <tr>
                 <th scope="col" className="px-4 py-3">Fecha</th>
                 <th scope="col" className="px-4 py-3">Categoría</th>
@@ -299,6 +298,18 @@ export default function SupplierIncidentsPage() {
                             Resolver
                           </button>
                         )}
+                        {!i.resolved_at &&
+                          (s.email ? (
+                            <a
+                              href={correoIncidente(s, i)}
+                              className="inline-flex items-center gap-1 text-xs text-primary-700 hover:underline"
+                              title="Abre su programa de correo con el mensaje listo; adjunte las fotos y envíelo usted"
+                            >
+                              <Mail className="h-3.5 w-3.5" aria-hidden /> Preparar correo
+                            </a>
+                          ) : (
+                            <span className="text-xs text-slate-400">Proveedor sin correo registrado</span>
+                          ))}
                       </div>
                     </td>
                     <td className="min-w-[12rem] px-4 py-3">
@@ -328,4 +339,34 @@ export default function SupplierIncidentsPage() {
       <ResolveIncidentModal incident={resolving} onClose={() => setResolving(null)} />
     </div>
   );
+}
+
+
+/**
+ * Correo al proveedor con el incidente (Jair: «se informa vía correo electrónico con evidencia
+ * fotográfica»). Solo prepara el mensaje en el programa de correo del equipo: nada se envía solo,
+ * y las fotos se adjuntan a mano.
+ */
+function correoIncidente(s: SupplierDetail, i: SupplierIncident): string {
+  const tipo = i.incident_type_code ? `${i.incident_type_code} — ${i.incident_type_name ?? ''}` : (i.incident_type_name ?? 'Incidente');
+  const asunto = `Incidente ${i.incident_type_code ?? ''} ${i.order_number ? `· pedido ${i.order_number}` : ''} · Rehabilitar Laboratorio Clínico`.replace(/\s+/g, ' ');
+  const cuerpo = [
+    `Señores ${s.business_name}${s.contact_name ? `, atención ${s.contact_name}` : ''}:`,
+    '',
+    `Les informamos un incidente registrado el ${formatDateTime(i.created_at)}:`,
+    `- Tipo: ${tipo}`,
+    i.order_number ? `- Pedido: ${i.order_number}` : null,
+    i.lot_number ? `- Lote: ${i.lot_number}` : null,
+    `- Descripción: ${i.description}`,
+    i.corrective_action ? `- Acción que solicitamos: ${i.corrective_action}` : null,
+    i.due_date ? `- Fecha límite: ${formatDate(i.due_date)}` : null,
+    '',
+    'Adjuntamos la evidencia fotográfica.',
+    '',
+    'Cordialmente,',
+    'Bodega — Rehabilitar Laboratorio Clínico S.A.S.',
+  ]
+    .filter((l) => l !== null)
+    .join('\n');
+  return `mailto:${encodeURIComponent(s.email ?? '')}?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(cuerpo)}`;
 }

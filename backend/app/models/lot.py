@@ -38,6 +38,8 @@ class Lot(Base):
 
     certificate_of_analysis: Mapped[bool] = mapped_column(Boolean, default=False)
     notes: Mapped[str | None] = mapped_column(Text)
+    # Temperatura medida al recibir (°C), migración 015
+    arrival_temperature: Mapped[float | None] = mapped_column(Numeric(5, 2))
 
     # Ítem del pedido de compra con el que llegó (si entró por recepción de pedido)
     purchase_order_item_id: Mapped[int | None] = mapped_column(ForeignKey("purchase_order_items.id"))

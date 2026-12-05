@@ -19,7 +19,7 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     full_name: Mapped[str] = mapped_column(String(200), nullable=False)
     role: Mapped[str] = mapped_column(
-        Enum("admin", "coordinador", "auxiliar", "compras", "gerencia", "auditor", "bacteriologo",
+        Enum("admin", "coordinador", "auxiliar", "compras", "gerencia", "auditor", "bacteriologo", "estadistica",
              name="user_role", create_type=False),
         nullable=False, default="auxiliar"
     )

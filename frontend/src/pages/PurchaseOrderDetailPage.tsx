@@ -3,6 +3,7 @@ import { ArrowLeft, CheckCircle2, Download, History, Loader2, PackageCheck, Penc
 import toast from 'react-hot-toast';
 import { Link, useParams } from 'react-router-dom';
 
+import InvoicesCard from '@/components/orders/InvoicesCard';
 import { ReasonModal, ReceiveModal } from '@/components/orders/OrderModals';
 import { ExpiryBadge } from '@/components/ui/Badge';
 import { useAuth } from '@/hooks/useAuth';
@@ -13,6 +14,7 @@ import { canAuditCategory, permissions } from '@/lib/permissions';
 import { OrderStatusBadge } from '@/lib/purchasing';
 import { purchaseOrderService } from '@/services/api';
 import type { OrderStatus } from '@/types';
+import { PageSkeleton } from '@/components/ui/Skeleton';
 
 const fmtQty = (n: number) => n.toLocaleString('es-CO', { maximumFractionDigits: 2 });
 
@@ -27,9 +29,7 @@ export default function PurchaseOrderDetailPage() {
 
   if (order.isLoading) {
     return (
-      <div className="flex items-center justify-center py-20 text-slate-500">
-        <Loader2 className="mr-2 h-5 w-5 animate-spin text-primary-500" aria-hidden /> Cargando…
-      </div>
+      <PageSkeleton label="Cargando…" />
     );
   }
   if (!order.data) {
@@ -174,7 +174,7 @@ export default function PurchaseOrderDetailPage() {
         <h2 className="border-b border-slate-200 px-5 py-3 text-base font-semibold text-slate-900">Productos</h2>
         <div className="relative overflow-x-auto">
           <table className="min-w-full divide-y divide-slate-200 text-sm">
-            <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
+            <thead className="bg-slate-50 text-xs font-semibold text-slate-600">
               <tr>
                 <th className="px-4 py-3 text-left">Producto</th>
                 <th className="px-4 py-3 text-right">Cantidad</th>
@@ -208,7 +208,7 @@ export default function PurchaseOrderDetailPage() {
                 <td className="px-4 py-2 text-right tabular-nums">{formatCOP(o.subtotal)}</td>
               </tr>
               <tr>
-                <td colSpan={4} className="px-4 py-2 text-right text-slate-600">IVA ({o.tax_rate.toLocaleString('es-CO')} %)</td>
+                <td colSpan={4} className="px-4 py-2 text-right text-slate-600">IVA ({o.tax_rate.toLocaleString('es-CO')} %)</td>
                 <td className="px-4 py-2 text-right tabular-nums">{formatCOP(o.tax)}</td>
               </tr>
               <tr className="font-semibold text-slate-900">
@@ -230,6 +230,10 @@ export default function PurchaseOrderDetailPage() {
                 <span className="font-mono text-xs">Lote {l.lot_number}</span>
                 <span className="tabular-nums">{fmtQty(l.quantity)}</span>
                 <span className="text-slate-500">recibido {formatDate(l.received_date)}</span>
+                {l.warehouse && <span className="text-slate-600">en {l.warehouse}</span>}
+                {l.arrival_temperature != null && (
+                  <span className="tabular-nums text-slate-600">llegó a {l.arrival_temperature.toFixed(1).replace('.', ',')} °C</span>
+                )}
                 <span className="ml-auto">
                   <ExpiryBadge date={l.expiry_date} />
                 </span>
@@ -237,6 +241,12 @@ export default function PurchaseOrderDetailPage() {
             ))}
           </ul>
         </section>
+      )}
+
+      {['enviado', 'parcialmente_recibido', 'recibido', 'aprobado'].includes(o.status) && (
+        <div className="mt-6">
+          <InvoicesCard orderId={o.id} title="Facturas del pedido" />
+        </div>
       )}
 
       <ReasonModal
@@ -279,7 +289,7 @@ export default function PurchaseOrderDetailPage() {
 function Info({ label, value, wide }: { label: string; value: string; wide?: boolean }) {
   return (
     <div className={wide ? 'sm:col-span-2 lg:col-span-4' : undefined}>
-      <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</dt>
+      <dt className="text-xs font-medium text-slate-600">{label}</dt>
       <dd className="mt-0.5 whitespace-pre-line text-slate-800">{value}</dd>
     </div>
   );

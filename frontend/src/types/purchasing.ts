@@ -211,6 +211,8 @@ export interface ReceivedLot {
   quantity: number;
   expiry_date: string;
   received_date: string;
+  warehouse?: string | null;
+  arrival_temperature?: number | null;
 }
 
 export interface OrderDetail {
@@ -268,6 +270,10 @@ export interface ReceiveLineInput {
   lot_number: string;
   expiry_date: string;
   manufacture_date?: string | null;
+  /** Nevera o bodega de esta línea (si no, la de la recepción) */
+  warehouse_id?: number | null;
+  /** Temperatura medida al llegar, °C */
+  arrival_temperature?: number | null;
 }
 
 export interface ReceiveIncidentInput {

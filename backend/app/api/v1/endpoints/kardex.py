@@ -2,7 +2,7 @@
 
 import uuid
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import ROLES_KARDEX, ROLES_KARDEX_SUPERVISION, require_roles
@@ -34,6 +34,22 @@ async def my_entries(
     """Cuadrícula del mes (días 1–31 por reactivo) y lista de registros."""
     y, m = _mes(year, month)
     return await kardex_service.cuadricula_mensual(db, user, y, m, user_id, product_id)
+
+
+@router.get("/export")
+async def export_excel(
+    year: int | None = Query(None, ge=2000, le=2100),
+    month: int | None = Query(None, ge=1, le=12),
+    user_id: uuid.UUID | None = Query(None, description="Solo admin/coordinador: Kardex de otro bacteriólogo"),
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(kardex),
+):
+    """Kardex del mes en Excel con el formato del laboratorio (AD-LAB-FOK-01)."""
+    y, m = _mes(year, month)
+    content, archivo = await kardex_service.exportar_excel(db, user, y, m, user_id)
+    return Response(content=content,
+                    media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f'attachment; filename="{archivo}"'})
 
 
 @router.get("/products")

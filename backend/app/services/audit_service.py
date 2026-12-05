@@ -40,14 +40,15 @@ class AuditScopeError(ServiceError):
 # --- Categorías (filtro de la página y alcance por rol) ---------------------------------------
 
 CATEGORIAS: dict[str, tuple[str, ...]] = {
-    "inventario": ("product", "lot", "inventory_movement", "alert", "section_transfer", "bulk_import"),
+    "inventario": ("product", "lot", "inventory_movement", "alert", "section_transfer", "bulk_import", "physical_count",
+                   "reagent_request", "temperature_log", "supply_notice"),
     "examenes": ("procedure_log",),
-    "kardex": ("kardex_entry",),
+    "kardex": ("kardex_entry", "kardex"),
     "produccion": ("production_import", "ordering_statistic", "reconciliation", "accounting_period"),
     "configuracion": ("lab_equipment", "lab_section", "warehouse", "measurement_unit"),
     "costeo": ("procedure", "procedure_recipe", "overhead_cost", "system_config"),
     "contratos": ("contract", "contract_rate"),
-    "pedidos": ("purchase_order",),
+    "pedidos": ("purchase_order", "purchase_invoice"),
     "proveedores": ("supplier", "supplier_product", "supplier_incident"),
     "usuarios": ("user",),
     "reportes": ("report",),
@@ -75,7 +76,7 @@ VERBOS = {
     "create": "creó", "update": "modificó", "delete": "eliminó", "deactivate": "desactivó",
     "expire": "marcó como vencido", "resolve": "resolvió", "export": "descargó",
     "submit": "envió a aprobación", "approve": "aprobó", "reject": "rechazó",
-    "receive": "registró la recepción de", "cancel": "canceló", "generate": "generó",
+    "receive": "registró la recepción de", "cancel": "canceló", "generate": "generó", "deliver": "entregó", "notify": "envió un aviso sobre", "attend": "atendió", "upload": "subió",
     "add_product": "agregó un producto al catálogo de", "remove_product": "quitó un producto del catálogo de",
     "report_incident": "registró un incidente con", "resolve_incident": "resolvió un incidente de",
     "update_incident": "modificó un incidente de",
@@ -228,10 +229,16 @@ async def registrar_auditoria(
     old_values: dict[str, Any] | None = None,
     new_values: dict[str, Any] | None = None,
     description: str | None = None,
+    event_type: str | None = None,
+    target_user_id: uuid.UUID | None = None,
+    target_role: str | None = None,
+    section_id: int | None = None,
 ) -> None:
     """Agrega una entrada al log de auditoría dentro de la transacción actual.
 
     `description`: frase completa en español. Si se omite, se genera automáticamente.
+    `event_type` + `target_user_id`/`target_role` (+ `section_id`): solo para interacciones entre
+    personas o roles (alimentan el mapa de actividad; ver app/mapa/flujos.py).
     """
     user = await db.get(User, user_id) if user_id else None
     actor = user.full_name if user else ("Usuario desconocido" if user_id else "Sistema")
@@ -252,6 +259,10 @@ async def registrar_auditoria(
             new_values=_jsonable(new_values),
             ip_address=_ip_valida(request_ip.get()),
             user_agent=agent[:500] if agent else None,
+            event_type=event_type,
+            target_user_id=target_user_id,
+            target_role=target_role,
+            section_id=section_id,
         )
     )
 

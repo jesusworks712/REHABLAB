@@ -100,6 +100,7 @@ async def solicitar(db: AsyncSession, data: TransferCreate, user_id: uuid.UUID) 
         new_values=data.model_dump(),
         description=(f"{await nombre_usuario(db, user_id)} solicitó trasladar {_q(data.quantity)} de «{product.name}» "
                      f"(lote {lot.lot_number}) de {origen.name if origen else 'sin bodega'} a {destino.name}."),
+        event_type="solicitud", target_role="auxiliar", section_id=data.to_section_id,
     )
     return await _fila(db, t)
 
@@ -161,6 +162,7 @@ async def confirmar(db: AsyncSession, transfer_id: int, user_id: uuid.UUID) -> d
         old_values={"status": "pendiente"}, new_values={"status": "confirmado", "lote_destino": t.destination_lot_id},
         description=(f"{await nombre_usuario(db, user_id)} confirmó el traslado de {_q(cantidad)} de «{product.name}» "
                      f"(lote {lot.lot_number}) de {wh.get(t.from_warehouse_id, 'sin bodega')} a {wh.get(t.to_warehouse_id)}."),
+        event_type="entrega", target_user_id=t.requested_by, section_id=t.to_section_id,
     )
     await inventory_service.refrescar_stock(db)
     return await _fila(db, t)
@@ -198,5 +200,6 @@ async def rechazar(db: AsyncSession, transfer_id: int, reason: str, user_id: uui
         old_values={"status": "pendiente"}, new_values={"status": "rechazado", "motivo": reason},
         description=(f"{await nombre_usuario(db, user_id)} rechazó el traslado de {_q(t.quantity)} de «{product.name}» "
                      f"(lote {lot.lot_number}). Motivo: {reason.strip()}"),
+        event_type="devolucion", target_user_id=t.requested_by, section_id=t.to_section_id,
     )
     return await _fila(db, t)

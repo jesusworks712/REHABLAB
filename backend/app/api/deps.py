@@ -25,6 +25,10 @@ ROLES_ELIMINAR = ("admin", "coordinador")
 # Movimientos (entradas, salidas, devoluciones, traslados): admin, coordinador y auxiliar
 ROLES_MOVIMIENTOS = ("admin", "coordinador", "auxiliar")
 ROLES_ENTRADA_LOTES = ROLES_MOVIMIENTOS
+# Conteo físico: lo registra quien mueve inventario y Elizabeth (estadística), que cuenta con
+# Jair cada mes (entrevista a bodega, dic. 2026); el ajuste lo aplica admin o coordinador
+ROLES_CONTEO_FISICO = ROLES_MOVIMIENTOS  # Elizabeth ayuda a contar, pero en el sistema registra Jair
+ROLES_AJUSTAR_CONTEO = ("admin", "coordinador")
 ROLES_AJUSTES = ("admin", "coordinador")
 ROLES_VENCIMIENTO = ("admin", "coordinador")
 ROLES_COSTEO_ESCRITURA = ("admin", "coordinador")
@@ -45,13 +49,14 @@ ROLES_REGISTRO_EXAMENES = ("admin", "coordinador", "auxiliar")
 ROLES_HISTORIAL_EXAMENES = ("admin", "coordinador", "gerencia", "auditor", "auxiliar")
 ROLES_GESTION_ALERTAS = ("admin", "coordinador", "compras", "auxiliar")
 # Proveedores
-ROLES_VER_PROVEEDORES = ("admin", "coordinador", "compras", "gerencia", "auditor")
+ROLES_VER_PROVEEDORES = ("admin", "coordinador", "compras", "gerencia", "auditor", "estadistica")
 ROLES_EDITAR_PROVEEDORES = ("admin", "coordinador", "compras")
 ROLES_REGISTRAR_INCIDENTES = ("admin", "coordinador", "compras", "auxiliar")
 ROLES_RESOLVER_INCIDENTES = ("admin", "coordinador", "compras")
 # Pedidos de compra. Recibir crea lotes y entradas: lo hace quien registra movimientos (auxiliar)
-ROLES_VER_PEDIDOS = ("admin", "coordinador", "compras", "gerencia", "auditor", "auxiliar")
-ROLES_EDITAR_PEDIDOS = ("admin", "coordinador", "compras")
+ROLES_VER_PEDIDOS = ("admin", "coordinador", "compras", "gerencia", "auditor", "auxiliar", "estadistica")
+# estadistica (Elizabeth) arma los pedidos en borrador; aprobarlos sigue siendo de admin y coordinación
+ROLES_EDITAR_PEDIDOS = ("admin", "coordinador", "compras", "estadistica")
 ROLES_APROBAR_PEDIDOS = ("admin", "coordinador")
 ROLES_RECIBIR_PEDIDOS = ROLES_MOVIMIENTOS
 ROLES_GESTION_USUARIOS = ("admin",)
@@ -60,11 +65,42 @@ ROLES_KARDEX = ("admin", "coordinador", "bacteriologo")
 ROLES_KARDEX_SUPERVISION = ("admin", "coordinador")
 # Producción del Cubo, estadística para pedido, conciliación y períodos
 ROLES_PRODUCCION = ("admin", "coordinador")
-ROLES_VER_PRODUCCION = ("admin", "coordinador", "gerencia", "auditor", "compras")
+ROLES_VER_PRODUCCION = ("admin", "coordinador", "gerencia", "auditor", "compras", "estadistica")
+# Informes de estadística de Enterprise (Elizabeth: rol estadistica, migración 009)
+ROLES_IMPORTAR_ENTERPRISE = ("admin", "coordinador", "estadistica")
+# Calcular la estadística de pedido por reactivo (base del pedido sugerido)
+ROLES_CALCULAR_ESTADISTICA = ("admin", "coordinador", "estadistica")
 ROLES_PERIODOS = ("admin", "coordinador")
 ROLES_REABRIR_PERIODO = ("admin",)
 # Configuración (secciones, bodegas, unidades, parámetros) y equipos
 ROLES_CONFIGURACION = ("admin", "coordinador")
+
+# Todos los roles (ENUM user_role) y los que ven el inventario (todos menos el bacteriólogo,
+# que solo usa su Kardex: ver sin_bacteriologo)
+TODOS_LOS_ROLES = ("admin", "coordinador", "auxiliar", "compras", "gerencia", "auditor", "bacteriologo", "estadistica")
+ROLES_VER_INVENTARIO = tuple(r for r in TODOS_LOS_ROLES if r != "bacteriologo")
+# Mapa del sistema: roles y flujos + actividad. Con nombres de persona solo admin y auditor;
+# coordinación y gerencia lo ven agregado por rol; el auxiliar (bodega) solo sus flujos.
+ROLES_MAPA = ("admin", "coordinador", "gerencia", "auditor", "auxiliar")
+ROLES_MAPA_PERSONAS = ("admin", "auditor")
+# Solicitudes de reactivos a la bodega (014): pide el bacteriólogo (admin y coordinación también
+# pueden, a nombre propio); entrega o rechaza la bodega (quien mueve inventario); además las ven
+# gerencia y auditoría. El bacteriólogo solo ve las suyas.
+ROLES_SOLICITAR_REACTIVOS = ("admin", "coordinador", "bacteriologo")
+ROLES_ENTREGAR_REACTIVOS = ROLES_MOVIMIENTOS
+ROLES_VER_SOLICITUDES = ("admin", "coordinador", "auxiliar", "bacteriologo", "gerencia", "auditor")
+# Temperaturas de neveras (014): las toma la bodega; corrige admin o coordinación; las ven todos
+# los que ven inventario (habilitación: auditoría)
+ROLES_TEMPERATURAS = ROLES_MOVIMIENTOS
+ROLES_CORREGIR_TEMPERATURA = ("admin", "coordinador")
+# Avisos (migración 015): el bacteriólogo avisa a la bodega que algo se acaba; la bodega avisa a
+# coordinación y estadística que hace falta pedir. Destinos por tipo en notice_service.DESTINOS.
+ROLES_AVISAR_AGOTARSE = ("admin", "coordinador", "bacteriologo")
+ROLES_AVISAR_FALTANTE = ROLES_MOVIMIENTOS
+ROLES_VER_AVISOS = ("admin", "coordinador", "auxiliar", "bacteriologo", "estadistica", "compras")
+# Facturas que sube la bodega: las ven quienes ven pedidos
+ROLES_SUBIR_FACTURAS = ROLES_MOVIMIENTOS
+ROLES_VER_FACTURAS = ROLES_VER_PEDIDOS
 
 async def get_current_user(
     token: str = Depends(oauth2_scheme),

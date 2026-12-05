@@ -4,29 +4,38 @@ import {
   ArrowLeftRight,
   BarChart3,
   Bell,
+  BellRing,
   Boxes,
   Calculator,
   CalendarCheck,
   CheckSquare,
   ChevronDown,
+  ClipboardCheck,
   ClipboardList,
   Cog,
   Download,
   FileSpreadsheet,
   FileText,
+  FileUp,
   FlaskConical,
   History,
   LayoutDashboard,
   ListChecks,
   Microscope,
+  Network,
   Package,
+  PackageOpen,
   PanelLeftClose,
   PanelLeftOpen,
   Receipt,
+  ReceiptText,
   Scale,
   ScrollText,
   ShoppingCart,
   Sparkles,
+  Table2,
+  TrafficCone,
+  Thermometer,
   Truck,
   Upload,
   Users,
@@ -36,7 +45,10 @@ import {
 import type { LucideIcon } from 'lucide-react';
 import { NavLink, useLocation } from 'react-router-dom';
 
+import { useQuery } from '@tanstack/react-query';
+
 import { useActiveAlertCount } from '@/hooks/useAlerts';
+import { noticeService, requestService } from '@/services/bodegaApi';
 import { useAuth } from '@/hooks/useAuth';
 import { permissions } from '@/lib/permissions';
 import type { UserRole } from '@/types';
@@ -55,7 +67,11 @@ const p = permissions;
 export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
   {
     title: 'General',
-    items: [{ to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true, visible: p.viewDashboard }],
+    items: [
+      { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true, visible: p.viewDashboard },
+      { to: '/mapa', label: 'Mapa del sistema', icon: Network, visible: p.viewMap },
+      { to: '/avisos', label: 'Avisos', icon: BellRing, visible: p.viewNotices },
+    ],
   },
   {
     title: 'Inventario',
@@ -64,6 +80,10 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
       { to: '/inventario/lotes', label: 'Lotes', icon: Boxes, visible: p.viewInventory },
       { to: '/movimientos', label: 'Movimientos', icon: ArrowLeftRight, end: true, visible: p.viewInventory },
       { to: '/inventario/traslados', label: 'Traslados', icon: Truck, visible: p.transfers },
+      { to: '/inventario/conteos', label: 'Conteo físico', icon: ClipboardCheck, visible: p.viewInventory },
+      { to: '/bodega/solicitudes', label: 'Solicitudes de bodega', icon: PackageOpen, visible: (r) => p.viewRequests(r) && r !== 'bacteriologo' },
+      { to: '/inventario/temperaturas', label: 'Temperaturas', icon: Thermometer, visible: p.viewTemperatures },
+      { to: '/inventario/semaforo', label: 'Semáforo de vencimientos', icon: TrafficCone, visible: p.viewInventory },
       { to: '/inventario/carga-masiva', label: 'Carga masiva', icon: Upload, visible: p.bulkImport },
       { to: '/alertas', label: 'Alertas', icon: Bell, visible: p.viewInventory },
     ],
@@ -72,6 +92,7 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
     title: 'Kardex',
     items: [
       { to: '/kardex', label: 'Mi Kardex', icon: ClipboardList, end: true, visible: p.kardex },
+      { to: '/bodega/solicitudes', label: 'Pedir a bodega', icon: PackageOpen, visible: (r) => r === 'bacteriologo' },
       { to: '/kardex/resumen', label: 'Kardex por bacteriólogo', icon: ListChecks, visible: p.superviseKardex },
     ],
   },
@@ -85,8 +106,12 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
   {
     title: 'Producción',
     items: [
-      { to: '/produccion/importar', label: 'Importar producción', icon: FileSpreadsheet, visible: p.production },
+      { to: '/produccion/enterprise', label: 'Estadísticas Enterprise', icon: FileSpreadsheet, visible: p.viewProduction },
+      { to: '/produccion/importar', label: 'Importar producción', icon: FileUp, visible: p.production },
       { to: '/produccion/resumen', label: 'Resumen de producción', icon: BarChart3, visible: p.viewProduction },
+      { to: '/produccion/portafolio', label: 'PORTAFOLIO', icon: Table2, visible: p.viewProduction },
+      { to: '/produccion/plan-compras', label: 'Plan de compras', icon: ClipboardList, visible: p.viewProduction },
+      { to: '/produccion/cups', label: 'Exámenes (CUPS)', icon: ListChecks, visible: p.viewProduction },
       { to: '/produccion/estadistica', label: 'Estadística de pedidos', icon: Sparkles, visible: p.viewProduction },
       { to: '/conciliacion', label: 'Conciliación mensual', icon: Scale, visible: p.viewProduction },
       { to: '/periodos', label: 'Cierre de períodos', icon: CalendarCheck, visible: p.periods },
@@ -112,6 +137,7 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
       { to: '/pedidos/sugerido', label: 'Pedido sugerido', icon: Sparkles, visible: p.editOrders },
       { to: '/pedidos/aprobar', label: 'Aprobar pedidos', icon: CheckSquare, visible: p.approveOrders },
       { to: '/suppliers', label: 'Proveedores', icon: Truck, visible: p.viewSuppliers },
+      { to: '/facturas', label: 'Facturas', icon: ReceiptText, visible: p.viewOrders },
     ],
   },
   {
@@ -190,6 +216,20 @@ export default function Sidebar({ mobileOpen, onClose, collapsed, onToggleCollap
   const { pathname } = useLocation();
   const showAlerts = p.viewInventory(user?.role);
   const { data: activeAlerts } = useActiveAlertCount(showAlerts);
+  // Solicitudes de reactivos pendientes: para quien entrega (bodega) y para el bacteriólogo (las suyas)
+  const showRequests = p.viewRequests(user?.role) && (p.deliverReagents(user?.role) || user?.role === 'bacteriologo');
+  const { data: openNotices } = useQuery({
+    queryKey: ['notices', 'open-count'],
+    queryFn: async () => (await noticeService.openCount()).data,
+    enabled: p.viewNotices(user?.role),
+    refetchInterval: 60_000,
+  });
+  const { data: pendingRequests } = useQuery({
+    queryKey: ['requests', 'pending-count'],
+    queryFn: async () => (await requestService.pendingCount()).data.pending,
+    enabled: showRequests,
+    refetchInterval: 60_000,
+  });
   const [closedGroups, setClosedGroups] = useState<string[]>(readClosedGroups);
 
   const isTablet = useMediaQuery('(min-width: 768px) and (max-width: 1023px)');
@@ -257,7 +297,7 @@ export default function Sidebar({ mobileOpen, onClose, collapsed, onToggleCollap
                   aria-expanded={open}
                   aria-controls={panelId}
                   className={clsx(
-                    'flex w-full items-center justify-between px-5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-white/50 transition-colors hover:text-white/80',
+                    'flex w-full items-center justify-between px-5 py-1.5 text-xs font-semibold text-white/60 transition-colors hover:text-white/90',
                     // hidden en vez de sr-only: not-sr-only quitaría el padding
                     !mobileOpen && clsx('md:hidden', !collapsed && 'lg:flex'),
                   )}
@@ -294,6 +334,29 @@ export default function Sidebar({ mobileOpen, onClose, collapsed, onToggleCollap
                     >
                       <Icon className="h-5 w-5 shrink-0 opacity-90" aria-hidden />
                       <span className={clsx('flex-1 truncate', hideNarrow)}>{label}</span>
+                      {to === '/avisos' && !!openNotices?.open && (
+                        <span
+                          className={clsx(
+                            'rounded-full px-2 py-0.5 text-xs font-semibold text-white',
+                            openNotices.important ? 'bg-danger-500' : 'bg-warning-500',
+                            !mobileOpen && clsx('md:absolute md:right-2 md:top-1 md:px-1.5 md:text-[10px]', !collapsed && 'lg:static lg:px-2 lg:text-xs'),
+                          )}
+                          aria-label={`${openNotices.open} avisos abiertos${openNotices.important ? `, ${openNotices.important} importantes` : ''}`}
+                        >
+                          {openNotices.open}
+                        </span>
+                      )}
+                      {to === '/bodega/solicitudes' && !!pendingRequests && (
+                        <span
+                          className={clsx(
+                            'rounded-full bg-warning-500 px-2 py-0.5 text-xs font-semibold text-white',
+                            !mobileOpen && clsx('md:absolute md:right-2 md:top-1 md:px-1.5 md:text-[10px]', !collapsed && 'lg:static lg:px-2 lg:text-xs'),
+                          )}
+                          aria-label={`${pendingRequests} solicitudes por entregar`}
+                        >
+                          {pendingRequests}
+                        </span>
+                      )}
                       {to === '/alertas' && !!activeAlerts && (
                         <span
                           className={clsx(

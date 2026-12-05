@@ -57,6 +57,11 @@ class ReceiveLine(BaseModel):
     lot_number: str = Field(min_length=1, max_length=100)
     expiry_date: date
     manufacture_date: date | None = None
+    # Nevera o bodega de destino de esta línea (si no, la de la recepción): los refrigerados van
+    # directo a su nevera (Jair, dic. 2026)
+    warehouse_id: int | None = None
+    # Temperatura medida al llegar (°C; termómetro 6 minutos). Migración 015
+    arrival_temperature: float | None = Field(default=None, ge=-90, le=60)
 
     @model_validator(mode="after")
     def _validar(self) -> "ReceiveLine":
@@ -125,6 +130,8 @@ class ReceivedLot(BaseModel):
     quantity: float
     expiry_date: date
     received_date: date
+    warehouse: str | None = None
+    arrival_temperature: float | None = None
 
 
 class OrderSupplier(BaseModel):

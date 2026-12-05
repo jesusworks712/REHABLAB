@@ -7,7 +7,7 @@ from fastapi.responses import Response
 from openpyxl import Workbook
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import ROLES_PRODUCCION, ROLES_VER_PRODUCCION, require_roles
+from app.api.deps import ROLES_CALCULAR_ESTADISTICA, ROLES_PRODUCCION, ROLES_VER_PRODUCCION, require_roles
 from app.core.database import get_db
 from app.models.user import User
 from app.services import production_service
@@ -15,6 +15,7 @@ from app.services import production_service
 router = APIRouter()
 lector = require_roles(*ROLES_VER_PRODUCCION)
 editor = require_roles(*ROLES_PRODUCCION)
+calculador = require_roles(*ROLES_CALCULAR_ESTADISTICA)
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
@@ -64,7 +65,7 @@ async def statistics(period: str = Query(..., pattern=r"^\d{4}-(0[1-9]|1[0-2])$"
 
 
 @router.post("/calculate-statistics/{year}/{month}")
-async def calculate(year: int, month: int, db: AsyncSession = Depends(get_db), user: User = Depends(editor)):
+async def calculate(year: int, month: int, db: AsyncSession = Depends(get_db), user: User = Depends(calculador)):
     """Recalcula la estadística para el pedido de ese mes con los 5 meses anteriores."""
     return await production_service.calcular_estadistica(db, f"{year}-{month:02d}", user.id)
 

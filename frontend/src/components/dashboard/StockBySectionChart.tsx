@@ -4,6 +4,7 @@ import type { TooltipProps } from 'recharts';
 
 import { formatCOP } from '@/lib/format';
 import type { CurrentStock } from '@/types';
+import { CHART } from '@/lib/chartTheme';
 
 interface SectionValue {
   section: string;
@@ -12,7 +13,7 @@ interface SectionValue {
 }
 
 // Una sola serie de magnitud → un solo tono (primary-500), sin leyenda.
-const BAR_COLOR = '#338dfc';
+const BAR_COLOR = CHART.series;
 
 const compactCOP = new Intl.NumberFormat('es-CO', {
   style: 'currency',
@@ -73,7 +74,7 @@ export default function StockBySectionChart({ stock }: { stock: CurrentStock[] }
       {showTable ? (
         <table className="w-full text-sm">
           <thead>
-            <tr className="border-b border-slate-200 text-left text-xs uppercase tracking-wide text-slate-500">
+            <tr className="border-b border-slate-200 text-left text-xs text-slate-600">
               <th className="py-2">Sección</th>
               <th className="py-2 text-right">Productos</th>
               <th className="py-2 text-right">Valor</th>
@@ -93,11 +94,11 @@ export default function StockBySectionChart({ stock }: { stock: CurrentStock[] }
         <div style={{ height: Math.max(200, data.length * 40 + 40) }} role="img" aria-label="Valor del inventario por sección">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={data} layout="vertical" margin={{ top: 4, right: 16, bottom: 4, left: 8 }} barCategoryGap={8}>
-              <CartesianGrid horizontal={false} stroke="#e2e8f0" />
+              <CartesianGrid horizontal={false} stroke={CHART.grid} />
               <XAxis
                 type="number"
                 tickFormatter={(v: number) => compactCOP.format(v)}
-                tick={{ fontSize: 12, fill: '#64748b' }}
+                tick={{ fontSize: 12, fill: CHART.tick }}
                 axisLine={false}
                 tickLine={false}
               />
@@ -105,11 +106,11 @@ export default function StockBySectionChart({ stock }: { stock: CurrentStock[] }
                 type="category"
                 dataKey="section"
                 width={150}
-                tick={{ fontSize: 12, fill: '#334155' }}
+                tick={{ fontSize: 12, fill: CHART.tickStrong }}
                 axisLine={false}
                 tickLine={false}
               />
-              <Tooltip content={<ChartTooltip />} cursor={{ fill: '#f1f5f9' }} />
+              <Tooltip content={<ChartTooltip />} cursor={{ fill: CHART.cursor }} />
               <Bar dataKey="value" fill={BAR_COLOR} radius={[0, 4, 4, 0]} maxBarSize={22} />
             </BarChart>
           </ResponsiveContainer>

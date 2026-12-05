@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 
 import { LAB_TIMEZONE, todayBogota } from '@/lib/format';
 import type { AlertSeverity } from '@/types';
+import { softenCaps } from '@/lib/text';
 
 const SEVERITY: Record<AlertSeverity, { icon: typeof Info; circle: string; label: string }> = {
   critical: { icon: AlertOctagon, circle: 'bg-danger-500/10 text-danger-600', label: 'Crítica' },
@@ -44,10 +45,10 @@ export default function AlertCard({ severity, title, description, createdAt, act
       </div>
       <div className="min-w-0 flex-1">
         <div className="flex items-start justify-between gap-2">
-          <p className="text-sm font-semibold leading-snug text-ink">{title}</p>
+          <p className="text-sm font-semibold leading-snug text-ink">{softenCaps(title)}</p>
           <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-muted">{relativeDay(createdAt)}</span>
         </div>
-        <p className="mt-0.5 line-clamp-2 text-xs text-muted">{description}</p>
+        <p className="mt-0.5 line-clamp-2 text-xs text-muted">{softenCaps(description)}</p>
         <Link to={actionTo} className="mt-1.5 inline-flex text-xs font-semibold text-primary-700 hover:underline">
           {actionLabel}
         </Link>

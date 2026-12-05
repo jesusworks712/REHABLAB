@@ -13,7 +13,8 @@ export default defineConfig({
     port: 3000,
     proxy: {
       '/api': {
-        target: 'http://localhost:8000',
+        // REHABLAB_API_TARGET permite apuntar a otra API (pruebas en puertos alternos)
+        target: process.env.REHABLAB_API_TARGET ?? 'http://localhost:8000',
         changeOrigin: true,
       },
     },

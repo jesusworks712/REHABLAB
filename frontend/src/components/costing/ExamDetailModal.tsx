@@ -1,8 +1,8 @@
-import { Loader2 } from 'lucide-react';
 
 import Modal from '@/components/ui/Modal';
 import { useExam } from '@/hooks/useCosting';
 import { formatCOP, formatDateTime, formatNumber } from '@/lib/format';
+import { Skeleton } from '@/components/ui/Skeleton';
 
 /** Trazabilidad de un examen: qué lote de cada insumo se usó y a qué precio. */
 interface ExamDetailModalProps {
@@ -19,8 +19,11 @@ export default function ExamDetailModal({ examId, onClose, source = 'costing' }:
   return (
     <Modal open={examId != null} onClose={onClose} size="lg" title={`Examen #${examId ?? ''}`} description={e ? formatDateTime(e.performed_at) : undefined}>
       {!e ? (
-        <div className="flex items-center justify-center py-10 text-slate-500">
-          <Loader2 className="mr-2 h-5 w-5 animate-spin text-primary-500" aria-hidden /> Cargando…
+        <div role="status" className="space-y-3 py-2">
+          <span className="sr-only">Cargando…</span>
+          <Skeleton className="h-4 w-2/3" />
+          <Skeleton className="h-3.5 w-1/2" />
+          <Skeleton className="h-24 w-full" />
         </div>
       ) : (
         <div className="space-y-5 text-sm">
@@ -43,7 +46,7 @@ export default function ExamDetailModal({ examId, onClose, source = 'costing' }:
             <h3 className="mb-2 font-medium text-slate-800">Insumos consumidos</h3>
             <div className="overflow-x-auto rounded-lg border border-slate-200">
               <table className="min-w-full text-sm">
-                <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+                <thead className="bg-slate-50 text-left text-xs text-slate-600">
                   <tr>
                     <th className="px-3 py-2">Insumo</th>
                     <th className="px-3 py-2">Lote</th>

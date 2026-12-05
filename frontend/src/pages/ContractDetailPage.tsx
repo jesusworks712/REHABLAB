@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import clsx from 'clsx';
-import { AlertTriangle, ArrowLeft, Loader2, Mail, Pencil, Phone, Plus, Trash2, User } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Mail, Pencil, Phone, Plus, Trash2, User } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Link, useParams } from 'react-router-dom';
 
@@ -21,6 +21,7 @@ import { formatCOP, formatDate, formatDateTime, formatNumber, todayBogota } from
 import { MarginBadge } from '@/lib/margins';
 import { permissions } from '@/lib/permissions';
 import type { ContractDetail, ContractRate, ExamLog } from '@/types';
+import { PageSkeleton } from '@/components/ui/Skeleton';
 
 type Tab = 'tarifas' | 'rentabilidad' | 'tendencia';
 
@@ -113,7 +114,7 @@ function RatesTab({ contract, canEdit, finance }: { contract: ContractDetail; ca
         pageSize={20}
         toolbar={
           <div className="flex flex-1 flex-wrap items-center justify-end gap-3">
-            {finance && <p className="text-xs text-slate-500">Costo = estimado actual del procedimiento · Semáforo: verde &gt;20 %, amarillo 0–20 %, rojo pérdida</p>}
+            {finance && <p className="text-xs text-slate-500">Costo = estimado actual del procedimiento · Semáforo: verde &gt;20 %, amarillo 0–20 %, rojo pérdida</p>}
             {editable && (
               <button type="button" className="btn-primary" onClick={() => setAdding(true)}>
                 <Plus className="h-4 w-4" aria-hidden /> Agregar tarifa
@@ -288,9 +289,7 @@ export default function ContractDetailPage() {
 
   if (contract.isLoading) {
     return (
-      <div className="flex items-center justify-center py-20 text-slate-500">
-        <Loader2 className="mr-2 h-5 w-5 animate-spin text-primary-500" aria-hidden /> Cargando contrato…
-      </div>
+      <PageSkeleton label="Cargando contrato…" />
     );
   }
   if (contract.isError || !contract.data) {

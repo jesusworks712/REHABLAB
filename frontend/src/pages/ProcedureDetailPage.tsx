@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import clsx from 'clsx';
-import { AlertTriangle, ArrowLeft, ClipboardPlus, ListChecks, Loader2, Pencil, Plus, Trash2 } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, ClipboardPlus, ListChecks, Pencil, Plus, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Link, useParams } from 'react-router-dom';
 
@@ -18,6 +18,7 @@ import { getErrorMessage } from '@/lib/errors';
 import { formatCOP, formatDateTime, formatNumber } from '@/lib/format';
 import { permissions } from '@/lib/permissions';
 import type { ExamLog, ProcedureDetail, RecipeItem } from '@/types';
+import { PageSkeleton } from '@/components/ui/Skeleton';
 
 type Tab = 'receta' | 'costeo' | 'historial';
 
@@ -242,7 +243,7 @@ function CostTab({ procedureId }: { procedureId: number }) {
         ) : (
           <div className="relative overflow-x-auto">
             <table className="min-w-full text-sm">
-              <thead className="text-left text-xs uppercase tracking-wide text-slate-500">
+              <thead className="text-left text-xs text-slate-600">
                 <tr className="border-b border-slate-200">
                   <th className="py-2 pr-3">Contrato</th>
                   <th className="py-2 pr-3 text-right">Tarifa</th>
@@ -326,9 +327,7 @@ export default function ProcedureDetailPage() {
 
   if (procedure.isLoading) {
     return (
-      <div className="flex items-center justify-center py-20 text-slate-500">
-        <Loader2 className="mr-2 h-5 w-5 animate-spin text-primary-500" aria-hidden /> Cargando procedimiento…
-      </div>
+      <PageSkeleton label="Cargando procedimiento…" />
     );
   }
   if (procedure.isError || !procedure.data) {

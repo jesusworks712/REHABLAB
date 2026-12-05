@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Ban, Plus, Printer } from 'lucide-react';
+import { Ban, BellRing, FileSpreadsheet, Plus, Printer } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 
 import KardexGridTable from '@/components/kardex/KardexGridTable';
 import Badge from '@/components/ui/Badge';
@@ -165,6 +165,7 @@ export default function MyKardexPage() {
   const { user } = useAuth();
   const supervise = permissions.superviseKardex(user?.role);
   const [month, setMonth] = useState(currentMonth());
+  const [exporting, setExporting] = useState(false);
   const [params] = useSearchParams();
   const [userId, setUserId] = useState(supervise ? params.get('usuario') ?? '' : '');
   const [open, setOpen] = useState(false);
@@ -240,7 +241,29 @@ export default function MyKardexPage() {
         title={viewingOther && g ? `Kardex de ${g.user.full_name}` : 'Mi Kardex'}
         description={g?.sections.length ? `Secciones: ${g.sections.map((s) => s.name).join(', ')}` : 'Registro diario de ingresos, consumos y devoluciones por reactivo.'}
         actions={
-          <div className="flex gap-2 print:hidden">
+          <div className="flex flex-wrap gap-2 print:hidden">
+            {user?.role === 'bacteriologo' && (
+              <Link to="/avisos" className="btn-secondary" title="Avisar a la bodega que algo se está acabando">
+                <BellRing className="h-4 w-4" aria-hidden /> Avisar que se acaba
+              </Link>
+            )}
+            <button
+              type="button"
+              className="btn-secondary"
+              disabled={exporting}
+              onClick={async () => {
+                setExporting(true);
+                try {
+                  await kardexService.exportExcel({ year, month: m, user_id: userId || undefined });
+                } catch (e) {
+                  toast.error(getErrorMessage(e, 'No se pudo descargar el Excel'));
+                } finally {
+                  setExporting(false);
+                }
+              }}
+            >
+              <FileSpreadsheet className="h-4 w-4" aria-hidden /> Excel (formato del laboratorio)
+            </button>
             <button type="button" className="btn-secondary" onClick={() => window.print()}>
               <Printer className="h-4 w-4" aria-hidden /> Imprimir
             </button>

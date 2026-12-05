@@ -66,6 +66,7 @@ class LotRead(BaseModel):
     status: LotStatus
     certificate_of_analysis: bool | None
     notes: str | None
+    arrival_temperature: float | None = None
     created_at: datetime
     product: LotProductSummary | None = None
 

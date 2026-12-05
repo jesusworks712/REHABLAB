@@ -17,6 +17,7 @@ import { getErrorMessage } from '@/lib/errors';
 import { formatDateTime } from '@/lib/format';
 import { permissions } from '@/lib/permissions';
 import type { Alert, AlertSeverity, AlertStatus, AlertType } from '@/types';
+import { softenCaps } from '@/lib/text';
 
 const TYPE_LABELS: Record<AlertType, string> = {
   vencimiento_lote: 'Vencimiento de lote',
@@ -74,7 +75,7 @@ function ResolveModal({ alert, onClose }: { alert: Alert | null; onClose: () => 
       }}
       busy={resolve.isPending}
       title="Resolver alerta"
-      description={alert?.title}
+      description={softenCaps(alert?.title)}
       footer={
         <>
           <button type="button" className="btn-secondary" onClick={onClose} disabled={resolve.isPending}>
@@ -87,7 +88,7 @@ function ResolveModal({ alert, onClose }: { alert: Alert | null; onClose: () => 
       }
     >
       <form id="resolve-form" onSubmit={handleSubmit} noValidate className="space-y-3">
-        <p className="text-sm text-slate-600">{alert?.message}</p>
+        <p className="text-sm text-slate-600">{softenCaps(alert?.message)}</p>
         <FormField
           label="¿Qué se hizo?"
           required
@@ -158,8 +159,8 @@ export default function AlertsPage() {
       header: 'Alerta',
       render: (a) => (
         <div className="min-w-[14rem]">
-          <p className="font-medium text-slate-900">{a.title}</p>
-          <p className="text-xs text-slate-500">{a.message}</p>
+          <p className="font-medium text-slate-900">{softenCaps(a.title)}</p>
+          <p className="text-xs text-slate-500">{softenCaps(a.message)}</p>
           {a.action_taken && (
             <p className="mt-1 text-xs text-success-700">
               <CheckCircle2 className="mr-1 inline h-3 w-3" aria-hidden />

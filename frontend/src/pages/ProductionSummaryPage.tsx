@@ -19,7 +19,7 @@ type ProcRow = ProductionSummary['by_procedure'][number];
 type GroupRow = { name: string; tests: number; value: number };
 
 export function SourceBadge({ source }: { source: ProductionSource }) {
-  if (source === 'importada') return <Badge tone="info">Importada del Cubo</Badge>;
+  if (source === 'importada') return <Badge tone="info">Importada</Badge>;
   if (source === 'registrada') return <Badge tone="neutral">Registrada en RehabLab</Badge>;
   return <Badge tone="warning">Sin datos</Badge>;
 }

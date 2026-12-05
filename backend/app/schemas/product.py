@@ -8,6 +8,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from app.schemas.catalog import LabSectionRead, MeasurementUnitRead
 
 InvimaStatus = Literal["vigente", "por_vencer", "vencido", "no_aplica"]
+# Tipo para agrupar el Kardex como el formato del laboratorio (migración 015)
+ProductType = Literal["reactivo", "reactivo_auxiliar", "control", "calibrador", "diluyente", "solucion_lavado", "insumo"]
 
 _OPTIONAL_TEXT_FIELDS = (
     "internal_code",
@@ -16,6 +18,7 @@ _OPTIONAL_TEXT_FIELDS = (
     "generic_name",
     "brand",
     "presentation",
+    "risk_class",
 )
 
 
@@ -41,6 +44,8 @@ class ProductWrite(BaseModel):
     invima_expiry_date: date | None = None
     is_reagent: bool = False
     requires_refrigeration: bool = False
+    product_type: ProductType | None = None
+    risk_class: str | None = Field(default=None, max_length=10)
     storage_temperature_min: float | None = Field(default=None, ge=-90, le=60)
     storage_temperature_max: float | None = Field(default=None, ge=-90, le=60)
 
@@ -102,6 +107,8 @@ class ProductRead(BaseModel):
     invima_status: InvimaStatus
     is_reagent: bool
     requires_refrigeration: bool
+    product_type: ProductType | None = None
+    risk_class: str | None = None
     storage_temperature_min: float | None
     storage_temperature_max: float | None
     is_active: bool
