@@ -22,7 +22,7 @@ _THIN = Side(style="thin", color="B7C0CC")
 _BORDE = Border(left=_THIN, right=_THIN, top=_THIN, bottom=_THIN)
 _HDR = PatternFill("solid", fgColor="1E3A5F")
 _BLOQUE = PatternFill("solid", fgColor="DDE6F0")
-# Semáforo de lotes del sistema: verde > 90 días, amarillo 30–90, rojo < 30, rojo oscuro vencido
+# Semáforo de lotes (Dra. Pilar): rojo < 6 meses, amarillo 6–12 meses, verde > 1 año, rojo oscuro vencido
 _VERDE, _AMARILLO = PatternFill("solid", fgColor="C6EFCE"), PatternFill("solid", fgColor="FFEB9C")
 _ROJO, _VENCIDO = PatternFill("solid", fgColor="FFC7CE"), PatternFill("solid", fgColor="C00000")
 
@@ -30,9 +30,9 @@ _ROJO, _VENCIDO = PatternFill("solid", fgColor="FFC7CE"), PatternFill("solid", f
 def _semaforo(dias: int) -> PatternFill:
     if dias < 0:
         return _VENCIDO
-    if dias < 30:
+    if dias < 180:
         return _ROJO
-    return _AMARILLO if dias <= 90 else _VERDE
+    return _AMARILLO if dias <= 365 else _VERDE
 
 
 def _n(v: float) -> float | int:

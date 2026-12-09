@@ -5,7 +5,7 @@ import uuid
 from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import ROLES_KARDEX, ROLES_KARDEX_SUPERVISION, require_roles
+from app.api.deps import ROLES_KARDEX, ROLES_KARDEX_LECTURA, ROLES_KARDEX_VER_TODOS, require_roles
 from app.core.database import get_db
 from app.models.user import User
 from app.schemas.lab import KardexEntryCreate, ReasonIn
@@ -14,7 +14,8 @@ from app.utils.dates import hoy_bogota
 
 router = APIRouter()
 kardex = require_roles(*ROLES_KARDEX)
-supervisor = require_roles(*ROLES_KARDEX_SUPERVISION)
+lector = require_roles(*ROLES_KARDEX_LECTURA)  # la bodega consulta, no registra
+supervisor = require_roles(*ROLES_KARDEX_VER_TODOS)
 
 
 def _mes(year: int | None, month: int | None) -> tuple[int, int]:
@@ -27,9 +28,9 @@ async def my_entries(
     year: int | None = Query(None, ge=2000, le=2100),
     month: int | None = Query(None, ge=1, le=12),
     product_id: int | None = None,
-    user_id: uuid.UUID | None = Query(None, description="Solo admin/coordinador: Kardex de otro bacteriólogo"),
+    user_id: uuid.UUID | None = Query(None, description="Admin, coordinador o bodega (solo lectura): Kardex de otro bacteriólogo"),
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(kardex),
+    user: User = Depends(lector),
 ):
     """Cuadrícula del mes (días 1–31 por reactivo) y lista de registros."""
     y, m = _mes(year, month)
@@ -40,9 +41,9 @@ async def my_entries(
 async def export_excel(
     year: int | None = Query(None, ge=2000, le=2100),
     month: int | None = Query(None, ge=1, le=12),
-    user_id: uuid.UUID | None = Query(None, description="Solo admin/coordinador: Kardex de otro bacteriólogo"),
+    user_id: uuid.UUID | None = Query(None, description="Admin, coordinador o bodega (solo lectura): Kardex de otro bacteriólogo"),
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(kardex),
+    user: User = Depends(lector),
 ):
     """Kardex del mes en Excel con el formato del laboratorio (AD-LAB-FOK-01)."""
     y, m = _mes(year, month)
@@ -53,12 +54,12 @@ async def export_excel(
 
 
 @router.get("/products")
-async def products(user_id: uuid.UUID | None = None, db: AsyncSession = Depends(get_db), user: User = Depends(kardex)):
+async def products(user_id: uuid.UUID | None = None, db: AsyncSession = Depends(get_db), user: User = Depends(lector)):
     """Reactivos que puede registrar (los de sus secciones asignadas)."""
     return await kardex_service.productos_kardex(db, user, user_id)
 
 
-@router.get("/products/{product_id}/lots", dependencies=[Depends(kardex)])
+@router.get("/products/{product_id}/lots", dependencies=[Depends(lector)])
 async def product_lots(product_id: int, db: AsyncSession = Depends(get_db)):
     return await kardex_service.lotes_producto(db, product_id)
 

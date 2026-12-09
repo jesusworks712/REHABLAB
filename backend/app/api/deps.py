@@ -4,7 +4,7 @@ import uuid
 from collections.abc import Callable, Coroutine
 from typing import Any
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -63,9 +63,14 @@ ROLES_GESTION_USUARIOS = ("admin",)
 # Kardex del bacteriólogo: el bacteriólogo ve el suyo; admin y coordinador, el de todos
 ROLES_KARDEX = ("admin", "coordinador", "bacteriologo")
 ROLES_KARDEX_SUPERVISION = ("admin", "coordinador")
+# Dra. Pilar (dic. 2026): la bodega (Jair) CONSULTA el Kardex de los bacteriólogos, sin modificarlo
+ROLES_KARDEX_LECTURA = ROLES_KARDEX + ("auxiliar",)
+ROLES_KARDEX_VER_TODOS = ROLES_KARDEX_SUPERVISION + ("auxiliar",)
 # Producción del Cubo, estadística para pedido, conciliación y períodos
 ROLES_PRODUCCION = ("admin", "coordinador")
 ROLES_VER_PRODUCCION = ("admin", "coordinador", "gerencia", "auditor", "compras", "estadistica")
+# Estadística de pedido, portafolio y plan de compras: además la bodega y los bacteriólogos (solo consulta)
+ROLES_VER_ESTADISTICA = ROLES_VER_PRODUCCION + ("auxiliar", "bacteriologo")
 # Informes de estadística de Enterprise (Elizabeth: rol estadistica, migración 009)
 ROLES_IMPORTAR_ENTERPRISE = ("admin", "coordinador", "estadistica")
 # Calcular la estadística de pedido por reactivo (base del pedido sugerido)
@@ -74,6 +79,17 @@ ROLES_PERIODOS = ("admin", "coordinador")
 ROLES_REABRIR_PERIODO = ("admin",)
 # Configuración (secciones, bodegas, unidades, parámetros) y equipos
 ROLES_CONFIGURACION = ("admin", "coordinador")
+# Pedido mensual por sección (migración 016): lo arma el bacteriólogo (sus secciones) o coordinación,
+# lo revisa coordinación, lo consolida en pedidos de compra estadística o coordinación; lo consultan
+# además la bodega, compras, gerencia y auditoría
+ROLES_PEDIDO_SECCION = ("admin", "coordinador", "bacteriologo")
+ROLES_VER_PEDIDO_SECCION = ROLES_PEDIDO_SECCION + ("auxiliar", "estadistica", "compras", "gerencia", "auditor")
+ROLES_REVISAR_PEDIDO_SECCION = ("admin", "coordinador")
+ROLES_CONSOLIDAR_PEDIDO_SECCION = ("admin", "coordinador", "estadistica")
+# Reactivovigilancia (016): registran quienes detectan; gestionan admin, coordinación y la responsable
+# configurada (vigilance_service.puede_gestionar); ven además gerencia y auditoría
+ROLES_REGISTRAR_VIGILANCIA = ("admin", "coordinador", "bacteriologo", "auxiliar")
+ROLES_VER_VIGILANCIA = ROLES_REGISTRAR_VIGILANCIA + ("gerencia", "auditor")
 
 # Todos los roles (ENUM user_role) y los que ven el inventario (todos menos el bacteriólogo,
 # que solo usa su Kardex: ver sin_bacteriologo)
@@ -146,9 +162,20 @@ def require_roles(*roles: str) -> Callable[..., Coroutine[Any, Any, User]]:
     return checker
 
 
-async def sin_bacteriologo(user: User = Depends(get_current_user)) -> User:
-    """El bacteriólogo solo usa su Kardex (y /auth): el resto de módulos le responde 403."""
-    if user.role == "bacteriologo":
+# Rutas de routers con sin_bacteriologo que el bacteriólogo sí puede consultar (Dra. Pilar, dic. 2026)
+RUTAS_BACTERIOLOGO = (
+    "/api/v1/production/statistics",
+    "/api/v1/enterprise/statistics/",
+    "/api/v1/products/sections",
+)
+
+
+async def sin_bacteriologo(request: Request, user: User = Depends(get_current_user)) -> User:
+    """El bacteriólogo usa su Kardex, solicitudes, avisos, pedido de su sección, reactivovigilancia y la
+    consulta de la estadística (RUTAS_BACTERIOLOGO); el resto de módulos le responde 403."""
+    if user.role == "bacteriologo" and not (
+        request.method == "GET" and request.url.path.startswith(RUTAS_BACTERIOLOGO)
+    ):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Tu rol solo tiene acceso al Kardex personal",

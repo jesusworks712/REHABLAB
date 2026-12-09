@@ -16,7 +16,7 @@ import uuid
 from collections import defaultdict
 from datetime import date
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.inventory import InventoryMovement
@@ -31,6 +31,8 @@ from app.services.period_service import nombre_periodo, validar_mes, verificar_p
 from app.utils.dates import ahora_utc, hoy_bogota, inicio_dia_sql
 
 SUPERVISORES = ("admin", "coordinador")
+# Consultan el Kardex de cualquier bacteriólogo sin registrar a su nombre (Dra. Pilar: la bodega)
+LECTORES = SUPERVISORES + ("auxiliar",)
 # Orden y títulos de los bloques del formato Kardex del laboratorio (AD-LAB-FOK-01)
 TIPOS_PRODUCTO = {
     "reactivo": "Reactivos", "reactivo_auxiliar": "Reactivos auxiliares", "control": "Controles",
@@ -59,11 +61,13 @@ async def secciones_de(db: AsyncSession, user_id: uuid.UUID) -> list[dict]:
     return [{"id": r.id, "name": r.name, "is_primary": r.is_primary} for r in rows]
 
 
-async def _usuario_objetivo(db: AsyncSession, actor: User, user_id: uuid.UUID | None) -> User:
-    """El bacteriólogo solo opera sobre sí mismo; admin/coordinador sobre cualquier bacteriólogo."""
+async def _usuario_objetivo(db: AsyncSession, actor: User, user_id: uuid.UUID | None,
+                            lectura: bool = False) -> User:
+    """El bacteriólogo solo opera sobre sí mismo; admin/coordinador sobre cualquier bacteriólogo.
+    Con `lectura`, la bodega (auxiliar) también consulta el de cualquiera."""
     if user_id is None or user_id == actor.id:
         return actor
-    if actor.role not in SUPERVISORES:
+    if actor.role not in (LECTORES if lectura else SUPERVISORES):
         raise BusinessRuleError("Solo puedes ver y registrar tu propio Kardex")
     target = await db.get(User, user_id)
     if target is None:
@@ -74,7 +78,7 @@ async def _usuario_objetivo(db: AsyncSession, actor: User, user_id: uuid.UUID | 
 async def productos_kardex(db: AsyncSession, actor: User, user_id: uuid.UUID | None = None) -> list[dict]:
     """Reactivos que el bacteriólogo puede registrar: los activos de sus secciones asignadas.
     Admin/coordinador sin bacteriólogo elegido ven todos."""
-    target = await _usuario_objetivo(db, actor, user_id)
+    target = await _usuario_objetivo(db, actor, user_id, lectura=True)
     query = (
         select(Product.id, Product.name, Product.internal_code, Product.section_id, LabSection.name.label("section"),
                MeasurementUnit.abbreviation.label("unit"), Product.units_per_presentation, Product.presentation)
@@ -160,6 +164,33 @@ async def _saldo(db: AsyncSession, user_id: uuid.UUID, product_id: int, hasta: d
     )).all()
     totales = {t: _num(q) for t, q in rows}
     return totales.get("ingreso", 0) - totales.get("salida", 0) - totales.get("devolucion", 0)
+
+
+async def saldos_por_persona(db: AsyncSession, product_ids: list[int] | None = None, hasta: date | None = None,
+                             user_id: uuid.UUID | None = None) -> dict[tuple[uuid.UUID, int], float]:
+    """Saldo del Kardex por (bacteriólogo, producto): ingresos − salidas − devoluciones, sin anulados."""
+    firmado = case((KardexEntry.entry_type == "ingreso", KardexEntry.quantity), else_=-KardexEntry.quantity)
+    q = (select(KardexEntry.user_id, KardexEntry.product_id, func.sum(firmado))
+         .where(KardexEntry.voided_at.is_(None)).group_by(KardexEntry.user_id, KardexEntry.product_id))
+    if product_ids is not None:
+        q = q.where(KardexEntry.product_id.in_(product_ids))
+    if hasta is not None:
+        q = q.where(KardexEntry.entry_date <= hasta)
+    if user_id is not None:
+        q = q.where(KardexEntry.user_id == user_id)
+    return {(u, p): _num(s) for u, p, s in (await db.execute(q)).all()}
+
+
+async def saldos_en_poder(db: AsyncSession, product_ids: list[int], hasta: date | None = None) -> dict[int, float]:
+    """Lo que tienen los bacteriólogos de cada producto según su Kardex, incluidas las pruebas cargadas
+    en el equipo (Dra. Pilar: el equipo las informa y el bacteriólogo las anota en el Kardex). Se resta
+    en el pedido. Un saldo negativo de una persona (error de registro) no descuenta: cuenta como cero."""
+    if not product_ids:
+        return {}
+    total: dict[int, float] = defaultdict(float)
+    for (_u, pid), saldo in (await saldos_por_persona(db, product_ids, hasta)).items():
+        total[pid] += max(0.0, saldo)
+    return dict(total)
 
 
 async def _verificar_saldos_sin(db: AsyncSession, entry: KardexEntry) -> None:
@@ -258,7 +289,7 @@ async def cuadricula_mensual(
     """Formato del Excel real: una fila por reactivo, columnas por día (1–31) con ingresos y
     salidas, saldo inicial y saldo final. Incluye la lista de registros del mes."""
     validar_mes(year, month)
-    target = await _usuario_objetivo(db, actor, user_id)
+    target = await _usuario_objetivo(db, actor, user_id, lectura=True)
     dias = calendar.monthrange(year, month)[1]
     inicio, fin = date(year, month, 1), date(year, month, dias)
 

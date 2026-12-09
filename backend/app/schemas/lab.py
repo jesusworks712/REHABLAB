@@ -114,6 +114,8 @@ class SectionWrite(BaseModel):
     code: str | None = Field(default=None, max_length=20)
     description: str | None = Field(default=None, max_length=500)
     responsible_user_id: uuid.UUID | None = None
+    # False = el área se remite a otro laboratorio (no cuenta en pedidos ni conciliación)
+    processed_in_lab: bool = True
     is_active: bool = True
 
     _c = field_validator("name", "code", "description")(_limpio)

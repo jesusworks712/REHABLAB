@@ -29,6 +29,7 @@ const STATUS: Record<PlanStatus, { label: string; tone: BadgeTone }> = {
   sin_receta: { label: 'Sin receta', tone: 'neutral' },
   sin_rendimiento: { label: 'Sin rendimiento', tone: 'neutral' },
   sin_datos: { label: 'Sin datos', tone: 'neutral' },
+  se_remite: { label: 'Se remite', tone: 'neutral' },
 };
 
 const FILTERS: { key: string; label: string; match: (s: PlanStatus) => boolean }[] = [
@@ -126,7 +127,11 @@ export default function PurchasePlanPage() {
     <div className="space-y-6">
       <PageHeader
         title="Plan de compras por examen"
-        description="Pruebas proyectadas (promedio de 3 meses + 20 %) más controles, frente a lo que alcanza el stock útil del reactivo principal y lo que ya está pedido."
+        description={
+          d
+            ? `Pruebas proyectadas (promedio de ${d.parameters.base_months} meses + ${d.parameters.safety_percent} %, para ${d.parameters.coverage_days} días) más controles, frente al stock útil del reactivo principal, lo que tienen los bacteriólogos (Kardex) y lo ya pedido. Kits redondeados al más cercano.`
+            : 'Pruebas proyectadas más controles, frente al stock útil, lo que tienen los bacteriólogos y lo ya pedido.'
+        }
         actions={
           <>
             <button type="button" className="btn-secondary" onClick={exportXlsx} disabled={!d?.rows.length}>
@@ -235,6 +240,11 @@ export default function PurchasePlanPage() {
                       <td className="px-3 py-2 text-right tabular-nums">
                         {num(r.stock_tests)}
                         {r.stock_kits != null && <span className="block text-xs text-muted">{num(r.stock_kits)} kits</span>}
+                        {!!r.holders_tests && (
+                          <span className="block text-xs text-muted" title="Según el Kardex de los bacteriólogos; ya incluido">
+                            {num(r.holders_tests)} con bacteriólogos
+                          </span>
+                        )}
                       </td>
                       <td className="px-3 py-2 text-right tabular-nums">{num(r.pending_tests)}</td>
                       <td className="px-3 py-2 text-right tabular-nums">{r.coverage_days == null ? '—' : `${formatNumber(r.coverage_days)} días`}</td>
@@ -263,6 +273,7 @@ export default function PurchasePlanPage() {
                         <th className="px-3 py-2">Exámenes</th>
                         <th className="px-3 py-2 text-right">Demanda del mes</th>
                         <th className="px-3 py-2 text-right">Stock útil</th>
+                        <th className="px-3 py-2 text-right" title="Según su Kardex">Con bacteriólogos</th>
                         <th className="px-3 py-2 text-right">Ya pedido</th>
                         <th className="px-3 py-2 text-right">Presentaciones</th>
                         <th className="px-3 py-2 text-right">Valor</th>
@@ -281,6 +292,7 @@ export default function PurchasePlanPage() {
                             {formatNumber(x.demand)} {x.unit ?? ''}
                           </td>
                           <td className="px-3 py-2 text-right tabular-nums">{formatNumber(x.useful_stock)}</td>
+                          <td className="px-3 py-2 text-right tabular-nums">{formatNumber(x.holders_stock)}</td>
                           <td className="px-3 py-2 text-right tabular-nums">{formatNumber(x.pending)}</td>
                           <td className="px-3 py-2 text-right font-semibold tabular-nums">{x.kits_to_buy ? formatNumber(x.kits_to_buy) : '—'}</td>
                           <td className="px-3 py-2 text-right tabular-nums">{x.purchase_value ? formatCOP(x.purchase_value) : '—'}</td>

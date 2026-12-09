@@ -7,27 +7,30 @@ import PageHeader from '@/components/ui/PageHeader';
 import SelectField from '@/components/ui/SelectField';
 import { SkeletonRows } from '@/components/ui/Skeleton';
 import { useWarehouses } from '@/hooks/useProducts';
-import { formatCOP, formatDate, formatNumber, todayBogota } from '@/lib/format';
+import {
+  SEMAFORO_AMARILLO_DIAS, SEMAFORO_ROJO_DIAS, formatCOP, formatDate, formatNumber, todayBogota,
+} from '@/lib/format';
 import { lotService } from '@/services/api';
 import type { Lot } from '@/types';
 
 /**
  * Semáforo de vencimientos por bodega o nevera (Jair: «contar cada reactivo y la semaforización
- * es lo que más tiempo me quita»). Usa la regla del sistema: verde > 90 días, amarillo 30–90,
- * rojo < 30, vencido. Marca los lotes que cambiaron de color en el mes (hay que cambiarles la
+ * es lo que más tiempo me quita»). Usa la regla de la Dra. Pilar: rojo < 6 meses, amarillo 6 a 12 meses,
+ * verde > 1 año, vencido. Marca los lotes que cambiaron de color en el mes (hay que cambiarles la
  * etiqueta) y se imprime como hoja de conteo, ordenada por color y vencimiento.
  */
 type Color = 'vencido' | 'rojo' | 'amarillo' | 'verde';
 const COLORES: { id: Color; label: string; desc: string; dot: string; head: string }[] = [
   { id: 'vencido', label: 'Vencidos', desc: 'Retirar: no se pueden usar', dot: 'bg-red-800', head: 'bg-red-800 text-white' },
-  { id: 'rojo', label: 'Rojo', desc: 'Vencen en menos de 30 días: usar ya o gestionar', dot: 'bg-danger-500', head: 'bg-danger-50 text-danger-700' },
-  { id: 'amarillo', label: 'Amarillo', desc: 'Vencen en 30 a 90 días: van primero', dot: 'bg-warning-500', head: 'bg-warning-50 text-warning-700' },
-  { id: 'verde', label: 'Verde', desc: 'Más de 90 días', dot: 'bg-success-500', head: 'bg-success-50 text-success-700' },
+  { id: 'rojo', label: 'Rojo', desc: 'Vencen en menos de 6 meses: usar primero o gestionar', dot: 'bg-danger-500', head: 'bg-danger-50 text-danger-700' },
+  { id: 'amarillo', label: 'Amarillo', desc: 'Vencen en 6 a 12 meses', dot: 'bg-warning-500', head: 'bg-warning-50 text-warning-700' },
+  { id: 'verde', label: 'Verde', desc: 'Más de 1 año', dot: 'bg-success-500', head: 'bg-success-50 text-success-700' },
 ];
 
 const DIA = 24 * 60 * 60 * 1000;
 const dias = (desde: string, hasta: string) => Math.round((Date.parse(hasta) - Date.parse(desde)) / DIA);
-const color = (d: number): Color => (d < 0 ? 'vencido' : d < 30 ? 'rojo' : d <= 90 ? 'amarillo' : 'verde');
+const color = (d: number): Color =>
+  d < 0 ? 'vencido' : d < SEMAFORO_ROJO_DIAS ? 'rojo' : d <= SEMAFORO_AMARILLO_DIAS ? 'amarillo' : 'verde';
 
 export default function SemaforoPage() {
   const hoy = todayBogota();

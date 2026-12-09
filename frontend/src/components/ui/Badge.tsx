@@ -56,7 +56,7 @@ export default function Badge({ tone = 'neutral', children, icon = false, title 
 
 const expiryTones: Record<ExpiryLevel, BadgeTone> = { ok: 'success', warning: 'warning', critical: 'danger', expired: 'expired' };
 
-/** Semáforo de vencimiento de un LOTE: verde > 90 días, amarillo 30–90, rojo < 30, rojo oscuro vencido. */
+/** Semáforo de vencimiento de un LOTE: rojo < 6 meses, amarillo 6–12 meses, verde > 1 año, rojo oscuro vencido. */
 export function ExpiryBadge({ date }: { date: string }) {
   const level = expiryLevel(date);
   const days = daysUntil(date);

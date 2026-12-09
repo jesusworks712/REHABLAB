@@ -2,7 +2,7 @@
 
 import uuid
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -199,6 +199,7 @@ async def listar_secciones(db: AsyncSession) -> list[dict]:
                                        .group_by(Product.section_id))).all())
     return [{"id": s.id, "name": s.name, "code": s.code, "description": s.description, "is_active": s.is_active,
              "responsible_user_id": s.responsible_user_id, "responsible": nombres.get(s.responsible_user_id),
+             "processed_in_lab": s.processed_in_lab, "enterprise_name": s.enterprise_name,
              "products": productos.get(s.id, 0)}
             for s in (await db.execute(select(LabSection).order_by(LabSection.name))).scalars()]
 
@@ -218,7 +219,11 @@ async def guardar_seccion(db: AsyncSession, data: SectionWrite, actor_id: uuid.U
     await _unico(db, LabSection, LabSection.code, data.code, sec_id, "una sección con el código")
     if data.responsible_user_id and await db.get(User, data.responsible_user_id) is None:
         raise BusinessRuleError("El responsable no existe")
-    return await _guardar(db, LabSection, sec_id, data.model_dump(), actor_id, "lab_section", "la sección")
+    res = await _guardar(db, LabSection, sec_id, data.model_dump(), actor_id, "lab_section", "la sección")
+    # Los exámenes del área heredan si se procesan aquí o se remiten (pedido y conciliación)
+    await db.execute(update(Procedure).where(Procedure.section_id == res["id"])
+                     .values(processed_in_lab=data.processed_in_lab))
+    return res
 
 
 async def guardar_bodega(db: AsyncSession, data: WarehouseWrite, actor_id: uuid.UUID, wh_id: int | None = None) -> dict:
@@ -265,6 +270,12 @@ PARAMETROS = {
     "alert_expiry_days_critical": ("Días para alerta crítica de vencimiento", "int"),
     "alert_expiry_days_warning": ("Días para alerta media de vencimiento", "int"),
     "alert_expiry_days_info": ("Días para alerta baja de vencimiento", "int"),
+    # Cálculo del pedido (Dra. Pilar, dic. 2026)
+    "pedido_meses_base": ("Pedido: meses de producción que se promedian", "int"),
+    "pedido_margen_seguridad": ("Pedido: porcentaje de seguridad sobre el promedio", "int"),
+    "pedido_dias_cobertura": ("Pedido: días que debe alcanzar (1 mes y 1 semana = 37)", "int"),
+    "cups_no_procesados": ("CUPS que se remiten y no cuentan en el pedido (separados por coma)", "text"),
+    "reactivovigilancia_responsable": ("Responsable de reactivovigilancia", "user"),
 }
 
 
@@ -272,7 +283,10 @@ async def listar_parametros(db: AsyncSession) -> list[dict]:
     from sqlalchemy import text as sql
 
     rows = dict((await db.execute(sql("SELECT key, value FROM system_config"))).all())
-    return [{"key": k, "label": lbl, "type": t, "value": rows.get(k, "")} for k, (lbl, t) in PARAMETROS.items()]
+    usuarios = [{"value": str(i), "label": n} for i, n in (await db.execute(
+        select(User.id, User.full_name).where(User.is_active.is_(True)).order_by(User.full_name))).all()]
+    return [{"key": k, "label": lbl, "type": t, "value": rows.get(k, ""),
+             "options": usuarios if t == "user" else None} for k, (lbl, t) in PARAMETROS.items()]
 
 
 async def actualizar_parametro(db: AsyncSession, key: str, data: ConfigUpdate, actor_id: uuid.UUID) -> dict:
@@ -285,6 +299,13 @@ async def actualizar_parametro(db: AsyncSession, key: str, data: ConfigUpdate, a
     if tipo == "int":
         if not valor.isdigit() or int(valor) <= 0:
             raise BusinessRuleError(f"«{etiqueta}» debe ser un número entero mayor que cero")
+    if tipo == "user" and valor:
+        try:
+            existe = await db.get(User, uuid.UUID(valor))
+        except ValueError:
+            existe = None
+        if existe is None or not existe.is_active:
+            raise BusinessRuleError("Escoja un usuario activo")
     anterior = (await db.execute(sql("SELECT value FROM system_config WHERE key = :k"), {"k": key})).scalar_one_or_none()
     await db.execute(sql(
         "INSERT INTO system_config (key, value, updated_by, updated_at) VALUES (:k, :v, :u, now()) "
@@ -295,4 +316,4 @@ async def actualizar_parametro(db: AsyncSession, key: str, data: ConfigUpdate, a
         old_values={key: anterior}, new_values={key: valor},
         description=f"{await nombre_usuario(db, actor_id)} cambió «{etiqueta}»: {anterior or '—'} → {valor or '—'}.",
     )
-    return {"key": key, "label": etiqueta, "type": tipo, "value": valor}
+    return {"key": key, "label": etiqueta, "type": tipo, "value": valor, "options": None}

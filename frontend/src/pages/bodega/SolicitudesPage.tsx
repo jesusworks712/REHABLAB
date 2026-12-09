@@ -304,7 +304,7 @@ function EntregarModal({ requestId, onClose }: { requestId: number | null; onClo
                             </td>
                             <td className="whitespace-nowrap px-4 py-2 text-xs">
                               {formatDate(lot.expiry_date)}{' '}
-                              <span className={lot.days_to_expiry < 30 ? 'text-danger-700' : lot.days_to_expiry <= 90 ? 'text-warning-700' : 'text-slate-500'}>
+                              <span className={lot.days_to_expiry < 180 ? 'text-danger-700' : lot.days_to_expiry <= 365 ? 'text-warning-700' : 'text-slate-500'}>
                                 ({lot.days_to_expiry} d)
                               </span>
                             </td>

@@ -17,9 +17,9 @@ import type { Lot } from '@/types';
 type Filter = '' | 'ok' | 'warning' | 'critical' | 'expired';
 
 const FILTERS = [
-  { value: 'ok', label: 'Verde: más de 90 días' },
-  { value: 'warning', label: 'Amarillo: 30 a 90 días' },
-  { value: 'critical', label: 'Rojo: menos de 30 días' },
+  { value: 'ok', label: 'Verde: más de 1 año' },
+  { value: 'warning', label: 'Amarillo: 6 a 12 meses' },
+  { value: 'critical', label: 'Rojo: menos de 6 meses' },
   { value: 'expired', label: 'Vencidos' },
 ];
 
@@ -93,8 +93,8 @@ export default function LotListPage() {
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <KPICard label="Valor en inventario" value={formatCOP(totals.total)} icon={Boxes} loading={lots.isLoading} />
-        <KPICard label="Vence en 30–90 días" value={formatCOP(totals.warning)} icon={AlertTriangle} tone="warning" loading={lots.isLoading} />
-        <KPICard label="Vence en menos de 30 días" value={formatCOP(totals.critical)} icon={AlertOctagon} tone="danger" loading={lots.isLoading} />
+        <KPICard label="Vence en 6 a 12 meses" value={formatCOP(totals.warning)} icon={AlertTriangle} tone="warning" loading={lots.isLoading} />
+        <KPICard label="Vence en menos de 6 meses" value={formatCOP(totals.critical)} icon={AlertOctagon} tone="danger" loading={lots.isLoading} />
         <KPICard label="Ya vencido (pérdida)" value={formatCOP(totals.expired)} icon={XCircle} tone="danger" loading={lots.isLoading} />
       </div>
 

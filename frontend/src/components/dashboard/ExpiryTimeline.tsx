@@ -9,7 +9,7 @@ import type { ExpiringLot } from '@/types';
 /**
  * Línea de tiempo de vencimientos (90 días): el elemento propio del panel.
  * Cada lote es un punto en el día en que vence; el tamaño es su valor en pesos y el color,
- * el semáforo de lotes (rojo < 30 días, ámbar 30–90, rojo oscuro ya vencido).
+ * zonas de urgencia (rojo < 30 días = ya no cuenta como stock útil, ámbar 30–90 = valor en riesgo, rojo oscuro vencido); el semáforo de etiquetas usa 6/12 meses.
  * La tabla "Lotes próximos a vencer" del panel es la versión en texto de esta misma vista.
  */
 

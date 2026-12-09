@@ -244,13 +244,15 @@ class SectionTransfer(Base):
 
 
 class PhysicalCount(Base):
-    """Conteo físico de una bodega o nevera (migración 012; tabla physical_inventories)."""
+    """Conteo físico de una bodega o nevera (migración 012; tabla physical_inventories), o de lo que
+    tiene en su poder un bacteriólogo según su Kardex (`holder_user_id`, migración 016)."""
 
     __tablename__ = "physical_inventories"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     name: Mapped[str] = mapped_column(String(200), nullable=False)
-    warehouse_id: Mapped[int] = mapped_column(ForeignKey("warehouses.id"), nullable=False)
+    warehouse_id: Mapped[int | None] = mapped_column(ForeignKey("warehouses.id"))
+    holder_user_id: Mapped[uuid.UUID | None] = _user_fk()
     performed_date: Mapped[date] = mapped_column(Date, nullable=False)
     performed_by: Mapped[uuid.UUID | None] = _user_fk()
     status: Mapped[str] = mapped_column(String(20), default="en_proceso", nullable=False)
@@ -279,6 +281,8 @@ class PhysicalCountItem(Base):
     adjusted_at: Mapped[datetime | None] = mapped_column()
     adjusted_by: Mapped[uuid.UUID | None] = _user_fk()
     notes: Mapped[str | None] = mapped_column(Text)
+    # Conteo de un bacteriólogo: el ajuste es un registro de Kardex (no mueve inventario)
+    kardex_entry_id: Mapped[int | None] = mapped_column(ForeignKey("kardex_entries.id"))
     created_at: Mapped[datetime] = mapped_column(default=ahora_utc)
 
     count: Mapped[PhysicalCount] = relationship(back_populates="items")
@@ -395,3 +399,87 @@ class SupplyNotice(Base):
     attended_by: Mapped[uuid.UUID | None] = _user_fk()
     attended_at: Mapped[datetime | None] = mapped_column()
     response: Mapped[str | None] = mapped_column(Text)
+
+
+# ---------------------------------------------------------------- Respuestas de la Dra. Pilar (migración 016)
+class SectionOrder(Base):
+    """Pedido mensual de una sección (formato de pedido AD-LAB-FP-25): lo arma el bacteriólogo,
+    lo revisa la coordinadora después del inventario y estadística lo convierte en pedidos de compra.
+    borrador → enviado → revisado → consolidado (o cancelado)."""
+
+    __tablename__ = "section_orders"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    number: Mapped[str] = mapped_column(String(20), nullable=False, unique=True)
+    period: Mapped[str] = mapped_column(String(7), nullable=False)
+    section_id: Mapped[int] = mapped_column(ForeignKey("lab_sections.id"), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="borrador")
+    notes: Mapped[str | None] = mapped_column(Text)
+    created_by: Mapped[uuid.UUID] = _user_fk(False)
+    created_at: Mapped[datetime] = mapped_column(default=ahora_utc)
+    updated_at: Mapped[datetime] = mapped_column(default=ahora_utc, onupdate=ahora_utc)
+    submitted_at: Mapped[datetime | None] = mapped_column()
+    submitted_by: Mapped[uuid.UUID | None] = _user_fk()
+    reviewed_at: Mapped[datetime | None] = mapped_column()
+    reviewed_by: Mapped[uuid.UUID | None] = _user_fk()
+    review_notes: Mapped[str | None] = mapped_column(Text)
+    consolidated_at: Mapped[datetime | None] = mapped_column()
+    consolidated_by: Mapped[uuid.UUID | None] = _user_fk()
+    cancel_reason: Mapped[str | None] = mapped_column(Text)
+
+    items: Mapped[list["SectionOrderItem"]] = relationship(
+        back_populates="order", order_by="SectionOrderItem.id", cascade="all, delete-orphan")
+
+
+class SectionOrderItem(Base):
+    """Un producto del pedido de sección, en presentaciones (cajas o kits)."""
+
+    __tablename__ = "section_order_items"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    section_order_id: Mapped[int] = mapped_column(ForeignKey("section_orders.id"), nullable=False)
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id"), nullable=False)
+    suggested_quantity: Mapped[float | None] = mapped_column(Numeric(12, 2))
+    requested_quantity: Mapped[float] = mapped_column(Numeric(12, 2), nullable=False)
+    approved_quantity: Mapped[float | None] = mapped_column(Numeric(12, 2))
+    notes: Mapped[str | None] = mapped_column(Text)
+
+    order: Mapped[SectionOrder] = relationship(back_populates="items")
+    product = relationship("Product")
+
+
+class ReagentVigilanceEvent(Base):
+    """Evento de reactivovigilancia con un reactivo o insumo (informe a la Secretaría de Salud y al
+    INVIMA). Nunca guarda datos de pacientes. abierto → en_analisis → reportado → cerrado."""
+
+    __tablename__ = "reagent_vigilance_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    code: Mapped[str] = mapped_column(String(20), nullable=False, unique=True)
+    event_date: Mapped[date] = mapped_column(Date, nullable=False)
+    detected_by: Mapped[uuid.UUID | None] = _user_fk()
+    product_id: Mapped[int | None] = mapped_column(ForeignKey("products.id"))
+    product_name: Mapped[str] = mapped_column(String(300), nullable=False)
+    lot_id: Mapped[int | None] = mapped_column(ForeignKey("lots.id"))
+    lot_number: Mapped[str | None] = mapped_column(String(100))
+    expiry_date: Mapped[date | None] = mapped_column(Date)
+    invima_registry: Mapped[str | None] = mapped_column(String(100))
+    brand: Mapped[str | None] = mapped_column(String(150))
+    supplier_id: Mapped[int | None] = mapped_column(ForeignKey("suppliers.id"))
+    section_id: Mapped[int | None] = mapped_column(ForeignKey("lab_sections.id"))
+    event_kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    severity: Mapped[str] = mapped_column(String(10), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False)
+    affected_results: Mapped[bool] = mapped_column(Boolean, default=False)
+    actions_taken: Mapped[str | None] = mapped_column(Text)
+    analysis: Mapped[str | None] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="abierto")
+    reported_invima_at: Mapped[date | None] = mapped_column(Date)
+    invima_reference: Mapped[str | None] = mapped_column(String(100))
+    reported_secretaria_at: Mapped[date | None] = mapped_column(Date)
+    secretaria_reference: Mapped[str | None] = mapped_column(String(100))
+    closed_at: Mapped[datetime | None] = mapped_column()
+    closed_by: Mapped[uuid.UUID | None] = _user_fk()
+    created_by: Mapped[uuid.UUID] = _user_fk(False)
+    created_at: Mapped[datetime] = mapped_column(default=ahora_utc)
+    updated_at: Mapped[datetime] = mapped_column(default=ahora_utc, onupdate=ahora_utc)

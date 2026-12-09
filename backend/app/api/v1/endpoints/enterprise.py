@@ -8,7 +8,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import (
-    ROLES_CONFIGURACION, ROLES_IMPORTAR_ENTERPRISE, ROLES_PRODUCCION, ROLES_VER_PRODUCCION, require_roles,
+    ROLES_CONFIGURACION, ROLES_IMPORTAR_ENTERPRISE, ROLES_PRODUCCION, ROLES_VER_ESTADISTICA, ROLES_VER_PRODUCCION,
+    require_roles,
 )
 from app.api.v1.endpoints.reports import descargar
 from app.core.database import get_db
@@ -18,6 +19,7 @@ from app.services import enterprise_service
 router = APIRouter()
 importador = require_roles(*ROLES_IMPORTAR_ENTERPRISE)
 lector = require_roles(*ROLES_VER_PRODUCCION)
+lector_estadistica = require_roles(*ROLES_VER_ESTADISTICA)
 gestor = require_roles(*ROLES_PRODUCCION)  # anular importaciones: admin y coordinación
 configurador = require_roles(*ROLES_CONFIGURACION)  # controles y revisión de CUPS
 Periodo = Query(..., pattern=r"^\d{4}-(0[1-9]|1[0-2])$", description="Mes destino AAAA-MM")
@@ -115,7 +117,7 @@ async def portafolio(
     section_id: int | None = None,
     format: Salida = "json",
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(lector),
+    user: User = Depends(lector_estadistica),
 ):
     data = await enterprise_service.portafolio(db, period, section_id)
     if format == "xlsx":
@@ -129,7 +131,7 @@ async def purchase_plan(
     section_id: int | None = None,
     format: Salida = "json",
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(lector),
+    user: User = Depends(lector_estadistica),
 ):
     data = await enterprise_service.plan_compras(db, period, section_id)
     if format == "xlsx":

@@ -53,8 +53,37 @@ CAMPOS_TXT = {
 }
 # Muestras que no se procesaron: no cuentan como producción
 ESTADOS_EXCLUIDOS = ("anulad", "cancelad", "rechazad", "no procesad")
+# Valores por defecto del pedido; los vigentes están en system_config (Configuración → Parámetros).
+# Dra. Pilar (dic. 2026): promedio de 1 año, 20 % autorizado por gerencia, alcanzar 1 mes y 1 semana.
 ADICIONAL = 0.20
-MESES_BASE = 5
+MESES_BASE = 12
+DIAS_COBERTURA = 37
+
+
+async def parametros_pedido(db: AsyncSession) -> dict:
+    """Parámetros del cálculo del pedido leídos de system_config (con los valores por defecto)."""
+    from sqlalchemy import text as sql
+
+    cfg = dict((await db.execute(sql(
+        "SELECT key, value FROM system_config WHERE key IN "
+        "('pedido_meses_base', 'pedido_margen_seguridad', 'pedido_dias_cobertura', 'cups_no_procesados')"))).all())
+
+    def entero(k: str, defecto: int) -> int:
+        v = (cfg.get(k) or "").strip()
+        return int(v) if v.isdigit() and int(v) > 0 else defecto
+
+    return {
+        "meses_base": min(entero("pedido_meses_base", MESES_BASE), 36),
+        "margen": entero("pedido_margen_seguridad", round(ADICIONAL * 100)) / 100,
+        "dias_cobertura": entero("pedido_dias_cobertura", DIAS_COBERTURA),
+        "cups_no_procesados": {c.strip() for c in (cfg.get("cups_no_procesados") or "").split(",") if c.strip()},
+    }
+
+
+def redondear_cajas(x: float) -> int:
+    """Presentaciones a pedir: al entero más cercano y 0,5 hacia arriba (Dra. Pilar: 2,4 → 2; 2,5 → 3).
+    No usa round() de Python, que lleva el 0,5 al par."""
+    return int(math.floor(x + 0.5 + 1e-9)) if x > 0 else 0
 
 
 def _n(v: float) -> str:
@@ -374,17 +403,25 @@ def _parse_periodo(periodo: str) -> tuple[int, int]:
 
 
 async def calcular_estadistica(db: AsyncSession, periodo: str, user_id: uuid.UUID) -> dict:
-    """Calcula la estadística para el pedido del mes `periodo` con los 5 meses anteriores."""
+    """Estadística para el pedido del mes `periodo`, por reactivo (parámetros en system_config):
+    consumo = producción × receta de los meses base; promedio de los meses con datos; + margen de
+    seguridad; + controles del reactivo (una sola vez aunque sirva a varios exámenes); todo por los días
+    de cobertura (37 = 1 mes y 1 semana). A pedir = total − stock útil − lo que tienen los bacteriólogos
+    (Kardex: incluye las pruebas cargadas en el equipo) − lo ya pedido, redondeado al más cercano."""
+    from app.services import kardex_service
+
     y, m = _parse_periodo(periodo)
-    base = [_mes_anterior(y, m, i) for i in range(MESES_BASE, 0, -1)]  # del más antiguo al más reciente
+    par = await parametros_pedido(db)
+    base = [_mes_anterior(y, m, i) for i in range(par["meses_base"], 0, -1)]  # del más antiguo al más reciente
     claves = [periodo_txt(a, b) for a, b in base]
-    ultimos3 = claves[-3:]
     datos, fuentes = await produccion_mensual(db, base)
+    factor = par["dias_cobertura"] / 30
 
     recetas = (await db.execute(
         select(ProcedureRecipe.product_id, ProcedureRecipe.procedure_id, ProcedureRecipe.quantity_per_test)
         .join(Procedure, Procedure.id == ProcedureRecipe.procedure_id)
-        .where(ProcedureRecipe.is_required.is_(True), Procedure.is_active.is_(True))
+        .where(ProcedureRecipe.is_required.is_(True), Procedure.is_active.is_(True),
+               Procedure.processed_in_lab.is_(True), Procedure.cups_code.not_in(sorted(par["cups_no_procesados"]) or [""]))
     )).all()
     por_producto: dict[int, list[tuple[int, float]]] = defaultdict(list)
     for pid, proc, qty in recetas:
@@ -397,13 +434,14 @@ async def calcular_estadistica(db: AsyncSession, periodo: str, user_id: uuid.UUI
     exist = lot_service.existencias_por_producto(hoy)
     util = dict((await db.execute(select(exist.c.product_id, exist.c.useful))).all())
     pendiente = await purchase_order_service.pendiente_en_pedidos(db, list(productos))
+    en_poder = await kardex_service.saldos_en_poder(db, list(productos))
     notas_previas = dict((await db.execute(
         select(OrderingStatistic.product_id, OrderingStatistic.order_notes)
         .where(OrderingStatistic.calculated_for_period == periodo, OrderingStatistic.order_notes.is_not(None))
     )).all())
 
     await db.execute(delete(OrderingStatistic).where(OrderingStatistic.calculated_for_period == periodo))
-    meses_con_dato = [c for c in ultimos3 if fuentes[c]]
+    meses_con_dato = [c for c in claves if fuentes[c]]
     filas = 0
     pendientes = 0
     for pid, product in productos.items():
@@ -414,23 +452,27 @@ async def calcular_estadistica(db: AsyncSession, periodo: str, user_id: uuid.UUI
         estado, notas = "calculado", []
         total = sugerido = a_pedir = adicional = None
         u, pend = float(util.get(pid) or 0), float(pendiente.get(pid) or 0)
+        poder = float(en_poder.get(pid) or 0)
         if avg3 is None:
             estado = "pendiente_validar"
-            notas.append("Pendiente de validar: no hay producción de los últimos 3 meses")
+            notas.append(f"Pendiente de validar: no hay producción en los últimos {par['meses_base']} meses")
         elif rendimiento <= 0:
             estado = "pendiente_validar"
             notas.append("Pendiente de validar: falta el rendimiento por presentación en el catálogo")
         else:
-            adicional = avg3 * ADICIONAL
-            total = avg3 + adicional + controles
-            sugerido = math.ceil(total / rendimiento - 1e-9) if total > 0 else 0
-            falta = total - u - pend
-            a_pedir = max(0, math.ceil(falta / rendimiento - 1e-9)) if falta > 0 else 0
+            adicional = avg3 * par["margen"]
+            total = (avg3 + adicional + controles) * factor
+            sugerido = redondear_cajas(total / rendimiento) if total > 0 else 0
+            falta = total - u - poder - pend
+            a_pedir = redondear_cajas(falta / rendimiento) if falta > 0 else 0
             if total == 0:
-                notas.append("Sin consumo en los últimos 3 meses")
+                notas.append(f"Sin consumo en los últimos {par['meses_base']} meses")
             elif a_pedir == 0:
                 notas.append(f"No se solicita porque hay {_n(u / rendimiento)} presentaciones útiles en stock"
+                             + (f", {_n(poder / rendimiento)} en poder de los bacteriólogos" if poder else "")
                              + (f" y {_n(pend / rendimiento)} ya pedidas" if pend else ""))
+            elif poder:
+                notas.append(f"Se descuentan {_n(poder / rendimiento)} presentaciones que tienen los bacteriólogos (Kardex)")
         if estado != "calculado":
             pendientes += 1
         if pid in notas_previas:
@@ -448,6 +490,7 @@ async def calcular_estadistica(db: AsyncSession, periodo: str, user_id: uuid.UUI
     await registrar_auditoria(
         db, user_id=user_id, action="calculate", entity_type="ordering_statistic", entity_id=None,
         new_values={"periodo": periodo, "productos": filas, "pendientes_validar": pendientes,
+                    "meses_base": par["meses_base"], "margen": par["margen"], "dias_cobertura": par["dias_cobertura"],
                     "fuentes": {c: fuentes[c] for c in claves}},
         description=(f"{await nombre_usuario(db, user_id)} calculó la estadística para pedido de "
                      f"{period_service.nombre_periodo(y, m)}: {filas} reactivos"
@@ -458,7 +501,8 @@ async def calcular_estadistica(db: AsyncSession, periodo: str, user_id: uuid.UUI
 
 async def obtener_estadistica(db: AsyncSession, periodo: str) -> dict:
     y, m = _parse_periodo(periodo)
-    base = [_mes_anterior(y, m, i) for i in range(MESES_BASE, 0, -1)]
+    par = await parametros_pedido(db)
+    base = [_mes_anterior(y, m, i) for i in range(par["meses_base"], 0, -1)]
     claves = [periodo_txt(a, b) for a, b in base]
     _, fuentes = await produccion_mensual(db, base)
     rows = (await db.execute(
@@ -497,6 +541,8 @@ async def obtener_estadistica(db: AsyncSession, periodo: str) -> dict:
                     "source": fuentes[c]} for c in claves],
         "calculated_at": rows[0][0].calculated_at if rows else None,
         "calculated_by": rows[0][5] if rows else None,
+        "parameters": {"base_months": par["meses_base"], "safety_percent": round(par["margen"] * 100),
+                       "coverage_days": par["dias_cobertura"]},
         "rows": data,
     }
 
@@ -530,5 +576,5 @@ async def generar_pedido(db: AsyncSession, data: SuggestedOrderIn, user_id: uuid
     return await purchase_order_service.crear_borradores(
         db, demanda, omitidos, user_id,
         f"Generado desde la estadística para pedido de {period_service.nombre_periodo(y, m)} "
-        "(promedio 3 meses + 20 % + controles ÷ rendimiento).",
+        "(promedio de los meses base + margen + controles, por los días de cobertura, ÷ rendimiento).",
     )
