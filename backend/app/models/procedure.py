@@ -28,6 +28,8 @@ class Procedure(Base):
     monthly_controls: Mapped[int] = mapped_column(Integer, default=0)
     # Reactivo principal para el plan de compras; None = automático (migración 010)
     main_product_id: Mapped[int | None] = mapped_column(ForeignKey("products.id"))
+    # False = se remite a otro laboratorio: no cuenta en pedidos ni conciliación (migración 016)
+    processed_in_lab: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(default=ahora_utc)
     updated_at: Mapped[datetime] = mapped_column(default=ahora_utc, onupdate=ahora_utc)
 

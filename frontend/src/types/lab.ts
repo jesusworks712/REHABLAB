@@ -234,6 +234,7 @@ export interface StatisticRow {
   cups_codes: string[];
   section: string | null;
   months: { period: string; value: number }[];
+  /** Nombres históricos de las columnas: hoy son la suma de los meses base, su promedio y el margen */
   sum_last_5_months: number | null;
   avg_last_3_months: number | null;
   additional_20_percent: number | null;
@@ -254,6 +255,8 @@ export interface Statistics {
   months: { period: string; label: string; source: ProductionSource }[];
   calculated_at: string | null;
   calculated_by: string | null;
+  /** Meses base, margen de seguridad (%) y días de cobertura usados (Configuración → Parámetros) */
+  parameters: { base_months: number; safety_percent: number; coverage_days: number };
   rows: StatisticRow[];
 }
 
@@ -409,13 +412,18 @@ export interface SectionConfig {
   responsible_user_id: string | null;
   responsible: string | null;
   products: number;
+  /** false = la sección se remite a otro laboratorio (no cuenta en pedidos ni conciliación) */
+  processed_in_lab: boolean;
+  enterprise_name: string | null;
 }
 
 export interface Parameter {
   key: string;
   label: string;
-  type: 'text' | 'int';
+  type: 'text' | 'int' | 'user';
   value: string;
+  /** Para type 'user': usuarios activos */
+  options?: { value: string; label: string }[] | null;
 }
 
 // ---------------------------------------------------------------- Reportes

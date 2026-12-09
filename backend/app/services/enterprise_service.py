@@ -239,6 +239,10 @@ async def importar(db: AsyncSession, content: bytes, filename: str, user_id: uui
         select(LabSection.id, LabSection.enterprise_name).where(LabSection.enterprise_name.is_not(None)))).all()}
     procs = {_clave(p.cups_code): p for p in (await db.execute(select(Procedure))).scalars().all()}
     autor = await nombre_usuario(db, user_id)
+    # Áreas que se remiten a otro laboratorio y CUPS marcados como no procesados (migración 016)
+    secciones_remitidas = set((await db.execute(select(LabSection.id).where(
+        LabSection.processed_in_lab.is_(False)))).scalars().all())
+    cups_remitidos = (await production_service.parametros_pedido(db))["cups_no_procesados"]
     creados_cups: list[str] = []
     creadas_areas: list[str] = []
     resultado = []
@@ -260,7 +264,9 @@ async def importar(db: AsyncSession, content: bytes, filename: str, user_id: uui
             proc = procs.get(_clave(r["cups"]))
             if proc is None:
                 proc = Procedure(cups_code=r["cups"][:20], name=r["name"][:300], section_id=sec_area,
-                                 is_active=True, needs_review=True)
+                                 is_active=True, needs_review=True,
+                                 processed_in_lab=(sec_area not in secciones_remitidas
+                                                   and r["cups"][:20] not in cups_remitidos))
                 db.add(proc)
                 await db.flush()
                 procs[_clave(r["cups"])] = proc
@@ -509,14 +515,17 @@ async def marcar_revisados(db: AsyncSession, ids: list[int], user_id: uuid.UUID)
 # --- PORTAFOLIO por examen -----------------------------------------------------------------------
 
 async def portafolio(db: AsyncSession, periodo: str, section_id: int | None = None) -> dict:
-    """PORTAFOLIO del mes destino `periodo` (AAAA-MM): pruebas de los 5 meses anteriores por examen,
-    Σ5, promedio de los últimos 3 con datos, +20 %, controles del examen y consumo total del mes."""
+    """PORTAFOLIO del mes destino `periodo` (AAAA-MM), por examen, con los parámetros del pedido
+    (system_config): pruebas de los meses base, promedio de los meses con datos, + margen de
+    seguridad, + controles del examen, por los días de cobertura (37 = 1 mes y 1 semana).
+    Los exámenes que se remiten salen con su producción pero sin consumo (`processed_in_lab`)."""
     y, m = production_service._parse_periodo(periodo)
-    base = [production_service._mes_anterior(y, m, i) for i in range(production_service.MESES_BASE, 0, -1)]
+    par = await production_service.parametros_pedido(db)
+    factor = par["dias_cobertura"] / 30
+    base = [production_service._mes_anterior(y, m, i) for i in range(par["meses_base"], 0, -1)]
     claves = [production_service.periodo_txt(a, b) for a, b in base]
     datos, fuentes = await production_service.produccion_mensual(db, base)
     con_dato = [c for c in claves if fuentes[c]]
-    ultimos3 = [c for c in claves[-3:] if fuentes[c]]
 
     ids = {pid for (pid, _c) in datos}
     procs_q = select(Procedure, LabSection.name).outerjoin(LabSection, LabSection.id == Procedure.section_id).where(
@@ -525,31 +534,36 @@ async def portafolio(db: AsyncSession, periodo: str, section_id: int | None = No
         procs_q = procs_q.where(Procedure.section_id == section_id)
     filas = []
     for p, sec in (await db.execute(procs_q)).all():
+        procesa = bool(p.processed_in_lab) and p.cups_code not in par["cups_no_procesados"]
         valores = {c: (datos.get((p.id, c), 0.0) if fuentes[c] else None) for c in claves}
-        suma5 = sum(v for v in valores.values() if v)
-        prom3 = (sum(valores[c] or 0 for c in ultimos3) / len(ultimos3)) if ultimos3 else None
-        adicional = prom3 * production_service.ADICIONAL if prom3 is not None else None
+        suma = sum(v for v in valores.values() if v)
+        prom = (sum(valores[c] or 0 for c in con_dato) / len(con_dato)) if con_dato else None
+        adicional = prom * par["margen"] if prom is not None else None
         controles = p.monthly_controls or 0
-        total = math.ceil(prom3 + adicional + controles - 1e-9) if prom3 is not None else None
+        total = (math.ceil((prom + adicional + controles) * factor - 1e-9)
+                 if prom is not None and procesa else (0 if not procesa else None))
         filas.append({
             "procedure_id": p.id, "cups": p.cups_code, "name": p.name, "section_id": p.section_id, "section": sec,
-            "needs_review": p.needs_review,
+            "needs_review": p.needs_review, "processed_in_lab": procesa,
             "months": [{"period": c, "value": valores[c]} for c in claves],
-            "sum_5_months": suma5, "avg_3_months": None if prom3 is None else round(prom3, 2),
+            "sum_5_months": suma, "avg_3_months": None if prom is None else round(prom, 2),
             "additional_20": None if adicional is None else round(adicional, 2),
             "controls": controles, "total_month": total,
         })
-    filas.sort(key=lambda r: (r["section"] or "~", -(r["total_month"] or 0)))
+    filas.sort(key=lambda r: (not r["processed_in_lab"], r["section"] or "~", -(r["total_month"] or 0)))
     return {
         "period": periodo, "label": period_service.nombre_periodo(y, m),
         "months": [{"period": c, "label": period_service.MESES[int(c[5:]) - 1][:3].capitalize() + " " + c[:4],
                     "source": fuentes[c]} for c in claves],
-        "months_with_data": len(con_dato), "avg_months": ultimos3,
+        "months_with_data": len(con_dato), "avg_months": con_dato,
+        "parameters": {"base_months": par["meses_base"], "safety_percent": round(par["margen"] * 100),
+                       "coverage_days": par["dias_cobertura"]},
         "rows": filas,
         "totals": {
             "exams": len(filas), "sum_5_months": sum(r["sum_5_months"] for r in filas),
-            "avg_3_months": round(sum(r["avg_3_months"] or 0 for r in filas), 2),
-            "controls": sum(r["controls"] for r in filas), "total_month": sum(r["total_month"] or 0 for r in filas),
+            "avg_3_months": round(sum(r["avg_3_months"] or 0 for r in filas if r["processed_in_lab"]), 2),
+            "controls": sum(r["controls"] for r in filas if r["processed_in_lab"]),
+            "total_month": sum(r["total_month"] or 0 for r in filas),
         },
     }
 
@@ -560,8 +574,10 @@ DIAS_URGENTE = 15
 
 
 async def plan_compras(db: AsyncSession, periodo: str, section_id: int | None = None) -> dict:
-    """Por examen: pruebas proyectadas (promedio 3 meses + 20 %) + controles, frente a las pruebas que
-    alcanzan con el stock útil y lo ya pedido del reactivo principal de su receta.
+    """Por examen: pruebas proyectadas (promedio de los meses base + margen, por los días de cobertura)
+    + controles, frente a las pruebas que alcanzan con el stock útil, lo que tienen los bacteriólogos
+    (Kardex) y lo ya pedido del reactivo principal de su receta. Kits redondeados al más cercano.
+    Los controles cuentan UNA vez por reactivo en el total de compra (Dra. Pilar).
 
     Reactivo principal = el insumo obligatorio de la receta que más pesa en el costo por prueba.
     Si varios exámenes usan el mismo reactivo, el stock es compartido: cada fila lo muestra completo
@@ -584,6 +600,10 @@ async def plan_compras(db: AsyncSession, periodo: str, section_id: int | None = 
     util = {pid: float(u or 0) for pid, u in (await db.execute(
         select(exist.c.product_id, exist.c.useful).where(exist.c.product_id.in_(prod_ids)))).all()}
     pendiente = await purchase_order_service.pendiente_en_pedidos(db, prod_ids)
+    from app.services import kardex_service
+    en_poder = await kardex_service.saldos_en_poder(db, prod_ids)
+    factor = port["parameters"]["coverage_days"] / 30
+    margen = port["parameters"]["safety_percent"] / 100
 
     elegido = dict((await db.execute(select(Procedure.id, Procedure.main_product_id).where(
         Procedure.id.in_(pids), Procedure.main_product_id.is_not(None)))).all())
@@ -600,11 +620,13 @@ async def plan_compras(db: AsyncSession, periodo: str, section_id: int | None = 
     cups_por_reactivo: dict[int, list[str]] = defaultdict(list)
 
     filas = []
-    demanda_reactivo: dict[int, float] = defaultdict(float)  # en unidades del producto
+    demanda_reactivo: dict[int, float] = defaultdict(float)  # en unidades del producto, sin controles
+    controles_reactivo: dict[int, float] = defaultdict(float)  # pruebas de control, UNA vez por reactivo
     for r in port["rows"]:
         prom = r["avg_3_months"]
-        proyectadas = math.ceil(prom * (1 + production_service.ADICIONAL) - 1e-9) if prom is not None else None
-        total = (proyectadas or 0) + r["controls"] if proyectadas is not None else None
+        proyectadas = math.ceil(prom * (1 + margen) * factor - 1e-9) if prom is not None else None
+        controles_cob = math.ceil(r["controls"] * factor - 1e-9)
+        total = (proyectadas or 0) + controles_cob if proyectadas is not None else None
         fila = {
             "procedure_id": r["procedure_id"], "cups": r["cups"], "name": r["name"], "section": r["section"],
             "needs_review": r["needs_review"], "projected_tests": proyectadas, "controls": r["controls"],
@@ -616,7 +638,9 @@ async def plan_compras(db: AsyncSession, periodo: str, section_id: int | None = 
             "recipe_products": [{"product_id": pid, "name": productos[pid][0].name}
                                 for pid, _q in recetas.get(r["procedure_id"], []) if pid in productos],
         }
-        if r["procedure_id"] not in principal:
+        if not r["processed_in_lab"]:
+            fila.update({"status": "se_remite", "projected_tests": 0, "total_tests": 0})
+        elif r["procedure_id"] not in principal:
             fila["status"] = "sin_receta"
         elif total is None:
             fila["status"] = "sin_datos"
@@ -628,20 +652,24 @@ async def plan_compras(db: AsyncSession, periodo: str, section_id: int | None = 
             cups_por_reactivo[prod_id].append(r["cups"])
             fila.update({"product_id": prod_id, "product_name": prod.name, "unit": unidad, "qty_per_test": qty,
                          "cost_per_test": round(precio * qty, 2), "total_reagent_value": round(total * precio * qty, 2)})
-            demanda_reactivo[prod_id] += total * qty
+            demanda_reactivo[prod_id] += (proyectadas or 0) * qty
+            # Controles: una sola vez por reactivo aunque sirva a varios exámenes (Dra. Pilar)
+            controles_reactivo[prod_id] = max(controles_reactivo[prod_id], controles_cob * qty)
             if qty <= 0 or rend <= 0:
                 fila["status"] = "sin_rendimiento"
             else:
                 por_kit = rend / qty
-                en_stock = util.get(prod_id, 0.0) / qty
+                en_stock = (util.get(prod_id, 0.0) + en_poder.get(prod_id, 0.0)) / qty
                 pedidas = float(pendiente.get(prod_id) or 0) / qty
                 falta = total - en_stock - pedidas
-                kits = math.ceil(falta / por_kit - 1e-9) if falta > 0 else 0
+                kits = production_service.redondear_cajas(falta / por_kit) if falta > 0 else 0
                 diario = total / 30 if total else 0
                 cobertura = (en_stock / diario) if diario else None
                 fila.update({
                     "tests_per_kit": round(por_kit, 2), "price_per_kit": round(precio * rend, 2),
-                    "stock_tests": round(en_stock, 1), "stock_kits": round(util.get(prod_id, 0.0) / rend, 2),
+                    "stock_tests": round(en_stock, 1),
+                    "stock_kits": round((util.get(prod_id, 0.0) + en_poder.get(prod_id, 0.0)) / rend, 2),
+                    "holders_tests": round(en_poder.get(prod_id, 0.0) / qty, 1),
                     "pending_tests": round(pedidas, 1), "balance_tests": round(en_stock + pedidas - total, 1),
                     "coverage_days": None if cobertura is None else round(cobertura, 1),
                     "kits_to_buy": kits, "purchase_value": round(kits * rend * precio, 2),
@@ -661,24 +689,29 @@ async def plan_compras(db: AsyncSession, periodo: str, section_id: int | None = 
         if rend <= 0:
             continue
         precio = precios.get(prod_id, (0.0, None))[0]
-        falta = demanda - util.get(prod_id, 0.0) - float(pendiente.get(prod_id) or 0)
-        kits = math.ceil(falta / rend - 1e-9) if falta > 0 else 0
+        # Controles del reactivo: los del catálogo si están; si no, el mayor de sus exámenes (una vez)
+        ctrl_prod = float(prod.monthly_controls or 0) * factor
+        demanda += ctrl_prod if ctrl_prod > 0 else controles_reactivo[prod_id]
+        falta = demanda - util.get(prod_id, 0.0) - en_poder.get(prod_id, 0.0) - float(pendiente.get(prod_id) or 0)
+        kits = production_service.redondear_cajas(falta / rend) if falta > 0 else 0
         por_reactivo.append({"product_id": prod_id, "product_name": prod.name, "unit": unidad,
                              "exams": sorted(cups_por_reactivo[prod_id]), "demand": round(demanda, 2),
                              "useful_stock": round(util.get(prod_id, 0.0), 2),
+                             "holders_stock": round(en_poder.get(prod_id, 0.0), 2),
                              "pending": round(float(pendiente.get(prod_id) or 0), 2), "per_kit": rend,
                              "kits_to_buy": kits, "purchase_value": round(kits * rend * precio, 2)})
     por_reactivo.sort(key=lambda x: -x["purchase_value"])
-    orden = {"comprar_urgente": 0, "comprar": 1, "sin_rendimiento": 2, "sin_receta": 3, "sin_datos": 4, "suficiente": 5}
+    orden = {"comprar_urgente": 0, "comprar": 1, "sin_rendimiento": 2, "sin_receta": 3, "sin_datos": 4, "suficiente": 5,
+             "se_remite": 6}
     filas.sort(key=lambda f: (orden.get(f["status"], 9), -(f["total_tests"] or 0)))
     estados = Counter(f["status"] for f in filas)
     return {
         "period": port["period"], "label": port["label"], "months": port["months"], "avg_months": port["avg_months"],
-        "rows": filas, "by_reagent": por_reactivo,
+        "parameters": port["parameters"], "rows": filas, "by_reagent": por_reactivo,
         "summary": {
             "exams": len(filas), "urgent": estados["comprar_urgente"], "to_buy": estados["comprar"],
             "enough": estados["suficiente"], "no_recipe": estados["sin_receta"],
-            "no_yield": estados["sin_rendimiento"], "no_data": estados["sin_datos"],
+            "no_yield": estados["sin_rendimiento"], "no_data": estados["sin_datos"], "referred": estados["se_remite"],
             "reagents_to_buy": sum(1 for x in por_reactivo if x["kits_to_buy"]),
             "purchase_value": round(sum(x["purchase_value"] for x in por_reactivo), 2),
         },
@@ -687,32 +720,41 @@ async def plan_compras(db: AsyncSession, periodo: str, section_id: int | None = 
 
 # --- Excel ---------------------------------------------------------------------------------------
 
+def _reglas(data: dict) -> str:
+    p = data["parameters"]
+    return (f"Base: {p['base_months']} meses anteriores (promedio de los meses con datos) + {p['safety_percent']} %; "
+            f"alcanza para {p['coverage_days']} días")
+
+
 def reporte_portafolio(data: dict) -> Report:
     meses = [Col(mes["label"], f"m{i}", "int", width=11, total=True) for i, mes in enumerate(data["months"])]
     filas = [{**r, **{f"m{i}": v["value"] for i, v in enumerate(r["months"])},
-              "estado": "Por revisar" if r["needs_review"] else ""} for r in data["rows"]]
+              "estado": "Se remite" if not r["processed_in_lab"] else "Por revisar" if r["needs_review"] else ""}
+             for r in data["rows"]]
     return Report(
         title=f"PORTAFOLIO — pedido de {data['label']}",
         filename=f"portafolio_{data['period']}.xlsx",
-        filters=[f"Mes destino: {data['label']}", "Base: 5 meses anteriores; promedio de los últimos 3 con datos"],
+        filters=[f"Mes destino: {data['label']}", _reglas(data)],
         sheets=[Sheet(
             name="PORTAFOLIO", group_by="section", group_label=lambda s: s or "Sin sección",
             columns=[Col("CUPS", "cups", width=11), Col("Examen", "name", width=46), *meses,
-                     Col("Σ 5 meses", "sum_5_months", "int", width=12, total=True),
-                     Col("Promedio 3 m", "avg_3_months", "qty", width=13, total=True),
-                     Col("+20 %", "additional_20", "qty", width=11, total=True),
+                     Col("Suma de los meses", "sum_5_months", "int", width=12, total=True),
+                     Col("Promedio", "avg_3_months", "qty", width=13, total=True),
+                     Col(f"+{data['parameters']['safety_percent']} %", "additional_20", "qty", width=11, total=True),
                      Col("Controles", "controls", "int", width=11, total=True),
                      Col("Consumo total mes", "total_month", "int", width=15, total=True),
                      Col("Estado", "estado", width=12)],
             rows=filas,
-            notes=["Consumo total = promedio de los últimos 3 meses con datos + 20 % + controles del examen.",
+            notes=["Consumo total = (promedio de los meses con datos + margen + controles del examen) × días de cobertura ÷ 30.",
+                   "Los exámenes que se remiten a otro laboratorio salen con su producción pero sin consumo.",
                    "Meses sin importación ni exámenes registrados quedan vacíos y no cuentan en el promedio."],
         )],
     )
 
 
 ESTADOS_PLAN = {"comprar_urgente": "Comprar (urgente)", "comprar": "Comprar", "suficiente": "Suficiente",
-                "sin_receta": "Sin receta", "sin_rendimiento": "Sin rendimiento", "sin_datos": "Sin datos"}
+                "sin_receta": "Sin receta", "sin_rendimiento": "Sin rendimiento", "sin_datos": "Sin datos",
+                "se_remite": "Se remite"}
 
 
 def reporte_plan(data: dict) -> Report:
@@ -721,7 +763,7 @@ def reporte_plan(data: dict) -> Report:
     return Report(
         title=f"Plan de compras por examen — {data['label']}",
         filename=f"plan_compras_{data['period']}.xlsx",
-        filters=[f"Mes destino: {data['label']}"],
+        filters=[f"Mes destino: {data['label']}", _reglas(data)],
         sheets=[
             Sheet(name="Por examen", columns=[
                 Col("CUPS", "cups", width=11), Col("Examen", "name", width=40), Col("Sección", "section", width=18),
@@ -734,13 +776,16 @@ def reporte_plan(data: dict) -> Report:
                 Col("Cobertura (días)", "coverage_days", "qty"), Col("Kits a comprar", "kits_to_buy", "int"),
                 Col("Estado", "estado", width=16), Col("Comparte reactivo con", "compartido", width=20),
             ], rows=filas, notes=[
-                "Pruebas proyectadas = promedio de los últimos 3 meses + 20 %. Total = proyectadas + controles.",
+                "Pruebas proyectadas = promedio de los meses con datos + margen, por los días de cobertura. Total = proyectadas + controles.",
+                "Pruebas en stock incluye lo que tienen los bacteriólogos según su Kardex (también lo cargado en el equipo).",
+                "Kits redondeados al entero más cercano (0,5 hacia arriba).",
                 "El stock del reactivo se comparte entre los exámenes que lo usan: el total a comprar está en la hoja «Por reactivo».",
             ]),
             Sheet(name="Por reactivo", columns=[
                 Col("Reactivo", "product_name", width=40), Col("Unidad", "unit", width=8),
                 Col("Exámenes", "exams_txt", width=30), Col("Demanda del mes", "demand", "qty"),
-                Col("Stock útil", "useful_stock", "qty"), Col("Ya pedido", "pending", "qty"),
+                Col("Stock útil", "useful_stock", "qty"), Col("En poder de bacteriólogos", "holders_stock", "qty"),
+                Col("Ya pedido", "pending", "qty"),
                 Col("Por presentación", "per_kit", "qty"), Col("Presentaciones a comprar", "kits_to_buy", "int", total=True),
                 Col("Valor estimado", "purchase_value", "money", width=16, total=True),
             ], rows=[{**x, "exams_txt": ", ".join(x["exams"])} for x in data["by_reagent"]]),

@@ -17,14 +17,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.inventory import InventoryMovement
 from app.models.lab import AccountingPeriod, MonthlyReconciliation
 from app.models.lot import Lot
-from app.models.procedure import ProcedureRecipe
+from app.models.procedure import Procedure, ProcedureRecipe
 from app.models.product import LabSection, MeasurementUnit, Product
 from app.models.user import User
 from app.schemas.lab import JustifyIn
 from app.services import period_service
 from app.services.audit_service import nombre_usuario, registrar_auditoria
 from app.services.exceptions import BusinessRuleError, NotFoundError
-from app.services.production_service import periodo_txt, produccion_mensual
+from app.services.production_service import parametros_pedido, periodo_txt, produccion_mensual
 from app.utils.dates import ahora_utc, inicio_dia_sql
 
 CATEGORIAS = {
@@ -48,9 +48,13 @@ async def generar(db: AsyncSession, year: int, month: int, user_id: uuid.UUID) -
             f"No hay producción de {period_service.nombre_periodo(year, month)}: importe la producción del Cubo "
             "o registre los exámenes antes de conciliar"
         )
+    # Los exámenes que se remiten a otro laboratorio no consumen reactivos propios (migración 016)
+    remitidos = (await parametros_pedido(db))["cups_no_procesados"]
     recetas = (await db.execute(
         select(ProcedureRecipe.product_id, ProcedureRecipe.procedure_id, ProcedureRecipe.quantity_per_test)
-        .where(ProcedureRecipe.is_required.is_(True))
+        .join(Procedure, Procedure.id == ProcedureRecipe.procedure_id)
+        .where(ProcedureRecipe.is_required.is_(True), Procedure.processed_in_lab.is_(True),
+               Procedure.cups_code.not_in(sorted(remitidos) or [""]))
     )).all()
     esperado: dict[int, float] = defaultdict(float)
     for pid, proc, q in recetas:

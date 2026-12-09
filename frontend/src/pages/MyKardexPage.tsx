@@ -164,6 +164,8 @@ export default function MyKardexPage() {
   const qc = useQueryClient();
   const { user } = useAuth();
   const supervise = permissions.superviseKardex(user?.role);
+  // La bodega (auxiliar) solo consulta: no registra ni anula
+  const canWrite = permissions.kardex(user?.role);
   const [month, setMonth] = useState(currentMonth());
   const [exporting, setExporting] = useState(false);
   const [params] = useSearchParams();
@@ -217,7 +219,7 @@ export default function MyKardexPage() {
       header: '',
       align: 'right',
       render: (e) =>
-        e.voided ? null : (
+        e.voided || !canWrite ? null : (
           <button
             type="button"
             className="btn-ghost px-2 py-1 text-xs text-danger-700"
@@ -267,9 +269,11 @@ export default function MyKardexPage() {
             <button type="button" className="btn-secondary" onClick={() => window.print()}>
               <Printer className="h-4 w-4" aria-hidden /> Imprimir
             </button>
-            <button type="button" className="btn-primary" onClick={() => setOpen(true)}>
-              <Plus className="h-4 w-4" aria-hidden /> Nuevo registro
-            </button>
+            {canWrite && (
+              <button type="button" className="btn-primary" onClick={() => setOpen(true)}>
+                <Plus className="h-4 w-4" aria-hidden /> Nuevo registro
+              </button>
+            )}
           </div>
         }
       />
@@ -281,7 +285,7 @@ export default function MyKardexPage() {
             label="Bacteriólogo(a)"
             value={userId}
             onChange={setUserId}
-            placeholder="Mi propio Kardex"
+            placeholder={canWrite ? 'Mi propio Kardex' : 'Elija un bacteriólogo(a)'}
             options={(bacts.data ?? []).map((b) => ({ value: b.id, label: `${b.full_name}${b.is_active ? '' : ' (inactivo)'}` }))}
           />
         )}

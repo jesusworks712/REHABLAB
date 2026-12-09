@@ -7,13 +7,16 @@ from fastapi.responses import Response
 from openpyxl import Workbook
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import ROLES_CALCULAR_ESTADISTICA, ROLES_PRODUCCION, ROLES_VER_PRODUCCION, require_roles
+from app.api.deps import (
+    ROLES_CALCULAR_ESTADISTICA, ROLES_PRODUCCION, ROLES_VER_ESTADISTICA, ROLES_VER_PRODUCCION, require_roles,
+)
 from app.core.database import get_db
 from app.models.user import User
 from app.services import production_service
 
 router = APIRouter()
 lector = require_roles(*ROLES_VER_PRODUCCION)
+lector_estadistica = require_roles(*ROLES_VER_ESTADISTICA)
 editor = require_roles(*ROLES_PRODUCCION)
 calculador = require_roles(*ROLES_CALCULAR_ESTADISTICA)
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -58,7 +61,7 @@ async def trend(months: int = Query(6, ge=1, le=24), db: AsyncSession = Depends(
     return await production_service.tendencia(db, months)
 
 
-@router.get("/statistics", dependencies=[Depends(lector)])
+@router.get("/statistics", dependencies=[Depends(lector_estadistica)])
 async def statistics(period: str = Query(..., pattern=r"^\d{4}-(0[1-9]|1[0-2])$"), db: AsyncSession = Depends(get_db)):
     """Estadística para el pedido del mes `period` (AAAA-MM)."""
     return await production_service.obtener_estadistica(db, period)
@@ -66,7 +69,7 @@ async def statistics(period: str = Query(..., pattern=r"^\d{4}-(0[1-9]|1[0-2])$"
 
 @router.post("/calculate-statistics/{year}/{month}")
 async def calculate(year: int, month: int, db: AsyncSession = Depends(get_db), user: User = Depends(calculador)):
-    """Recalcula la estadística para el pedido de ese mes con los 5 meses anteriores."""
+    """Recalcula la estadística para el pedido de ese mes con los meses base anteriores (parámetro pedido_meses_base)."""
     return await production_service.calcular_estadistica(db, f"{year}-{month:02d}", user.id)
 
 

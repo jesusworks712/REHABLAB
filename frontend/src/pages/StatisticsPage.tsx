@@ -26,9 +26,10 @@ interface Props {
 }
 
 /**
- * Estadística de pedidos estilo PORTAFOLIO: consumo de los 5 meses anteriores según la
- * producción × receta, promedio de los últimos 3 + 20 % + controles, dividido por el
- * rendimiento de la presentación.
+ * Estadística de pedidos estilo PORTAFOLIO: consumo de los meses base anteriores (12 por defecto)
+ * según la producción × receta, promedio de los meses con datos + margen + controles, para los días
+ * de cobertura (37), menos stock útil, lo que tienen los bacteriólogos y lo ya pedido, dividido por
+ * el rendimiento de la presentación y redondeado al más cercano.
  */
 export default function StatisticsPage({ orderMode = false }: Props) {
   const qc = useQueryClient();
@@ -113,7 +114,9 @@ export default function StatisticsPage({ orderMode = false }: Props) {
         description={
           orderMode
             ? 'Revisa y ajusta las presentaciones a pedir. Se crea un borrador por proveedor (el mejor calificado del catálogo), que luego pasa a aprobación.'
-            : 'Consumo esperado = producción × receta. Total = promedio de los últimos 3 meses + 20 % + controles. Presentaciones = total ÷ rendimiento.'
+            : s
+              ? `Consumo esperado = producción × receta. Total = (promedio de ${s.parameters.base_months} meses con datos + ${s.parameters.safety_percent} % + controles) para ${s.parameters.coverage_days} días. Presentaciones = total ÷ rendimiento, al más cercano. Se descuenta lo que tienen los bacteriólogos (Kardex).`
+              : 'Consumo esperado = producción × receta, dividido por el rendimiento de la presentación.'
         }
         actions={
           <div className="flex flex-wrap gap-2 print:hidden">
@@ -210,9 +213,9 @@ export default function StatisticsPage({ orderMode = false }: Props) {
                     {mo.label}
                   </th>
                 ))}
-                <th scope="col" className="px-2 py-2 text-right font-semibold">Suma 5 m</th>
-                <th scope="col" className="px-2 py-2 text-right font-semibold">Prom. 3 m</th>
-                <th scope="col" className="px-2 py-2 text-right font-semibold">+20 %</th>
+                <th scope="col" className="px-2 py-2 text-right font-semibold">Suma</th>
+                <th scope="col" className="px-2 py-2 text-right font-semibold">Promedio</th>
+                <th scope="col" className="px-2 py-2 text-right font-semibold">+{s.parameters.safety_percent} %</th>
                 <th scope="col" className="px-2 py-2 text-right font-semibold">Controles</th>
                 <th scope="col" className="px-2 py-2 text-right font-semibold">Total</th>
                 <th scope="col" className="px-2 py-2 text-right font-semibold">Rendim.</th>

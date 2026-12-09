@@ -8,6 +8,11 @@ Pilar: el conteo es mensual, el último día del mes. Flujo:
 3. Al finalizar, todos los lotes deben estar contados. El conteo queda como acta.
 4. El inventario NO se corrige solo: admin o coordinador aplica el ajuste de cada diferencia
    con un motivo (ajuste_entrada / ajuste_salida, auditado como cualquier movimiento).
+
+Migración 016 (Dra. Pilar): el conteo mensual incluye lo que tiene cada bacteriólogo. Ese conteo
+(`holder_user_id`) toma un renglón por producto con el saldo de su Kardex a la fecha; el ajuste es un
+registro en SU Kardex (ingreso o salida, notas «Ajuste conteo CONTEO-n») y no mueve el inventario de
+la bodega (lo entregado ya salió de ella).
 """
 
 import uuid
@@ -17,12 +22,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.models.lab import PhysicalCount, PhysicalCountItem
+from app.models.lab import KardexEntry, PhysicalCount, PhysicalCountItem
 from app.models.lot import Lot
 from app.models.product import MeasurementUnit, Product, Warehouse
 from app.models.user import User
 from app.schemas.inventory import MovementCreate
-from app.services import inventory_service
+from app.services import inventory_service, kardex_service
 from app.services.audit_service import nombre_usuario, registrar_auditoria
 from app.services.exceptions import BusinessRuleError, ConflictError, NotFoundError
 from app.services.lot_service import con_existencias
@@ -85,9 +90,11 @@ async def listar(db: AsyncSession, warehouse_id: int | None = None, status: str 
         q = q.where(PhysicalCount.status == status)
     conteos = list((await db.execute(q)).scalars())
     bodegas = dict((await db.execute(select(Warehouse.id, Warehouse.name))).all())
-    usuarios = await _nombres(db, [c.performed_by for c in conteos])
+    usuarios = await _nombres(db, [u for c in conteos for u in (c.performed_by, c.holder_user_id)])
     return [{
-        "id": c.id, "name": c.name, "warehouse_id": c.warehouse_id, "warehouse": bodegas.get(c.warehouse_id),
+        "id": c.id, "name": c.name, "warehouse_id": c.warehouse_id,
+        "warehouse": bodegas.get(c.warehouse_id) if c.warehouse_id else usuarios.get(c.holder_user_id),
+        "holder_user_id": str(c.holder_user_id) if c.holder_user_id else None,
         "performed_date": c.performed_date, "status": c.status, "performed_by": usuarios.get(c.performed_by),
         "closed_at": c.closed_at, "summary": _resumen(c.items),
     } for c in conteos]
@@ -104,7 +111,7 @@ async def obtener(db: AsyncSession, count_id: int) -> dict:
         .where(PhysicalCountItem.physical_inventory_id == count_id)
     )).all()
     info = {f[0]: f for f in filas}
-    usuarios = await _nombres(db, [c.performed_by, c.closed_by, *[i.adjusted_by for i in c.items]])
+    usuarios = await _nombres(db, [c.performed_by, c.closed_by, c.holder_user_id, *[i.adjusted_by for i in c.items]])
     items = []
     for i in c.items:
         _, pid, code, nombre, unidad, lote, venc, estado_lote = info[i.id]
@@ -120,16 +127,23 @@ async def obtener(db: AsyncSession, count_id: int) -> dict:
             "adjusted_at": i.adjusted_at, "adjusted_by": usuarios.get(i.adjusted_by),
         })
     items.sort(key=lambda x: (x["product_name"] or "", x["expiry_date"] or date.max))
-    bodega = await db.get(Warehouse, c.warehouse_id)
+    bodega = await db.get(Warehouse, c.warehouse_id) if c.warehouse_id else None
     return {
-        "id": c.id, "name": c.name, "warehouse_id": c.warehouse_id, "warehouse": bodega.name if bodega else None,
+        "id": c.id, "name": c.name, "warehouse_id": c.warehouse_id,
+        "warehouse": bodega.name if bodega else usuarios.get(c.holder_user_id),
+        "holder_user_id": str(c.holder_user_id) if c.holder_user_id else None,
         "performed_date": c.performed_date, "status": c.status, "notes": c.notes,
         "performed_by": usuarios.get(c.performed_by), "closed_at": c.closed_at, "closed_by": usuarios.get(c.closed_by),
         "summary": _resumen(c.items), "items": items,
     }
 
 
-async def crear(db: AsyncSession, warehouse_id: int, fecha: date | None, notas: str | None, user_id: uuid.UUID) -> dict:
+async def crear(db: AsyncSession, warehouse_id: int | None, fecha: date | None, notas: str | None, user_id: uuid.UUID,
+                holder_user_id: uuid.UUID | None = None) -> dict:
+    if (warehouse_id is None) == (holder_user_id is None):
+        raise BusinessRuleError("Elija una bodega o nevera, o un bacteriólogo")
+    if holder_user_id is not None:
+        return await _crear_de_bacteriologo(db, holder_user_id, fecha, notas, user_id)
     bodega = await db.get(Warehouse, warehouse_id)
     if bodega is None or not bodega.is_active:
         raise BusinessRuleError("La bodega no existe o está inactiva")
@@ -160,6 +174,45 @@ async def crear(db: AsyncSession, warehouse_id: int, fecha: date | None, notas: 
         db, user_id=user_id, action="create", entity_type="physical_count", entity_id=conteo.id,
         new_values={"warehouse_id": warehouse_id, "performed_date": fecha.isoformat(), "lotes": len(lotes)},
         description=f"{actor} abrió el conteo físico de {bodega.name} del {fecha:%d/%m/%Y} con {len(lotes)} lotes.",
+    )
+    return await obtener(db, conteo.id)
+
+
+async def _crear_de_bacteriologo(db: AsyncSession, holder_id: uuid.UUID, fecha: date | None, notas: str | None,
+                                 user_id: uuid.UUID) -> dict:
+    """Foto de lo que el bacteriólogo tiene según su Kardex: un renglón por producto con saldo ≠ 0."""
+    persona = await db.get(User, holder_id)
+    if persona is None or persona.role != "bacteriologo":
+        raise BusinessRuleError("El conteo por persona es solo para bacteriólogos")
+    hoy = hoy_bogota()
+    fecha = fecha or hoy
+    if fecha > hoy:
+        raise BusinessRuleError("La fecha del conteo no puede ser futura")
+    await verificar_periodo_abierto(db, fecha, "registrar conteos físicos")
+    abierto = (await db.execute(select(PhysicalCount.id).where(
+        PhysicalCount.holder_user_id == holder_id, PhysicalCount.status == "en_proceso"))).scalar_one_or_none()
+    if abierto:
+        raise ConflictError(f"{persona.full_name} ya tiene un conteo en proceso (#{abierto}): termínelo antes de abrir otro")
+    saldos = {pid: s for (_u, pid), s in (await kardex_service.saldos_por_persona(
+        db, hasta=fecha, user_id=holder_id)).items() if abs(s) > 1e-9}
+    if not saldos:
+        raise BusinessRuleError(f"El Kardex de {persona.full_name} no tiene saldos a esa fecha: no hay nada que contar")
+    costos = dict((await db.execute(
+        select(Lot.product_id, Lot.unit_cost).where(Lot.product_id.in_(list(saldos)))
+        .distinct(Lot.product_id).order_by(Lot.product_id, Lot.received_date.desc(), Lot.id.desc()))).all())
+    conteo = PhysicalCount(name=f"Conteo de {persona.full_name} {fecha:%d/%m/%Y}", holder_user_id=holder_id,
+                           performed_date=fecha, performed_by=user_id, status="en_proceso", notes=notas)
+    db.add(conteo)
+    await db.flush()
+    for pid, saldo in saldos.items():
+        db.add(PhysicalCountItem(physical_inventory_id=conteo.id, product_id=pid, lot_id=None,
+                                 system_quantity=round(saldo, 4), unit_cost=costos.get(pid)))
+    await db.flush()
+    await registrar_auditoria(
+        db, user_id=user_id, action="create", entity_type="physical_count", entity_id=conteo.id,
+        new_values={"holder_user_id": str(holder_id), "performed_date": fecha.isoformat(), "productos": len(saldos)},
+        description=(f"{await nombre_usuario(db, user_id)} abrió el conteo de lo que tiene {persona.full_name} "
+                     f"el {fecha:%d/%m/%Y} ({len(saldos)} productos según su Kardex)."),
     )
     return await obtener(db, conteo.id)
 
@@ -230,6 +283,8 @@ async def aplicar_ajuste(db: AsyncSession, item_id: int, motivo: str, user_id: u
     dif = _dif(item)
     if dif is None or abs(dif) < 1e-9:
         raise BusinessRuleError("Este lote no tiene diferencia")
+    if conteo.holder_user_id is not None:
+        return await _ajustar_kardex(db, conteo, item, dif, motivo, user_id)
     if item.lot_id is None:
         raise BusinessRuleError("El renglón no tiene lote")
     await inventory_service.registrar_movimiento(db, MovementCreate(
@@ -240,3 +295,31 @@ async def aplicar_ajuste(db: AsyncSession, item_id: int, motivo: str, user_id: u
     await db.flush()
     return await obtener(db, conteo.id)
 
+
+async def _ajustar_kardex(db: AsyncSession, conteo: PhysicalCount, item: PhysicalCountItem, dif: float,
+                          motivo: str, user_id: uuid.UUID) -> dict:
+    """Ajuste del conteo de un bacteriólogo: un registro en su Kardex con la fecha del conteo.
+    No mueve el inventario de la bodega."""
+    await verificar_periodo_abierto(db, conteo.performed_date, "ajustar el Kardex")
+    producto = await db.get(Product, item.product_id)
+    entry = KardexEntry(
+        user_id=conteo.holder_user_id, product_id=item.product_id, lot_id=None, entry_date=conteo.performed_date,
+        entry_type="ingreso" if dif > 0 else "salida", quantity=round(abs(dif), 4),
+        section_id=producto.section_id if producto else None,
+        notes=f"Ajuste conteo CONTEO-{conteo.id}: {motivo.strip()}"[:1000], created_by=user_id,
+    )
+    db.add(entry)
+    await db.flush()
+    item.kardex_entry_id = entry.id
+    item.adjustment_applied, item.adjusted_at, item.adjusted_by = True, ahora_utc(), user_id
+    await db.flush()
+    persona = await nombre_usuario(db, conteo.holder_user_id)
+    await registrar_auditoria(
+        db, user_id=user_id, action="ajuste_entrada" if dif > 0 else "ajuste_salida", entity_type="kardex_entry",
+        entity_id=entry.id, new_values={"count_id": conteo.id, "product": producto.name if producto else None,
+                                        "difference": dif, "reason": motivo.strip()},
+        description=(f"{await nombre_usuario(db, user_id)} ajustó el Kardex de {persona} por el conteo "
+                     f"«{conteo.name}»: {producto.name if producto else 'producto'} "
+                     f"{'+' if dif > 0 else '−'}{_q(abs(dif))} ({motivo.strip()})."),
+    )
+    return await obtener(db, conteo.id)

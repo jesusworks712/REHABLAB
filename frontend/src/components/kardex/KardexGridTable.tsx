@@ -5,9 +5,9 @@ import { formatNumber } from '@/lib/format';
 import type { KardexGrid } from '@/types';
 
 const n = (v: number) => (v ? formatNumber(v) : '');
-// Semáforo de lotes del sistema: verde > 90 días, amarillo 30–90, rojo < 30, vencido
+// Semáforo de lotes del sistema: rojo < 6 meses, amarillo 6–12 meses, verde > 1 año, vencido
 const tono = (d: number) =>
-  d < 0 ? 'bg-red-800 text-white' : d < 30 ? 'bg-danger-100 text-danger-700' : d <= 90 ? 'bg-warning-100 text-warning-700' : 'bg-success-100 text-success-700';
+  d < 0 ? 'bg-red-800 text-white' : d < 180 ? 'bg-danger-100 text-danger-700' : d <= 365 ? 'bg-warning-100 text-warning-700' : 'bg-success-100 text-success-700';
 
 /**
  * Cuadrícula mensual con el formato del Excel del laboratorio: una fila por reactivo,

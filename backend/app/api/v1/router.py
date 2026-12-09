@@ -11,10 +11,12 @@ from app.api.deps import sin_bacteriologo
 from app.api.v1.endpoints import (
     alerts, audit, auth, bulk_import, catalogs, contracts, costing, dashboard, enterprise, equipment, inventory,
     kardex, lots, mapa, periods, physical_counts, procedure_logs, procedures, production, products, purchase_orders,
-    invoices, notices, reagent_requests, reconciliation, reports, suppliers, temperatures, transfers, users,
+    invoices, notices, reagent_requests, reconciliation, reports, section_orders, suppliers, temperatures, transfers,
+    users, vigilance,
 )
 
-# El bacteriólogo solo usa /auth, /kardex, /requests (sus solicitudes a la bodega) y /notices (avisos): el resto le responde 403
+# El bacteriólogo solo usa /auth, /kardex, /requests (sus solicitudes a la bodega), /notices (avisos),
+# /section-orders (pedido de su sección), /vigilance y la consulta de la estadística (deps.RUTAS_BACTERIOLOGO)
 _SIN_BACT = [Depends(sin_bacteriologo)]
 
 api_router = APIRouter()
@@ -38,6 +40,8 @@ api_router.include_router(kardex.router, prefix="/kardex", tags=["Kardex del bac
 api_router.include_router(reagent_requests.router, prefix="/requests", tags=["Solicitudes a la bodega"])
 api_router.include_router(temperatures.router, prefix="/temperatures", tags=["Temperaturas de neveras"], dependencies=_SIN_BACT)
 api_router.include_router(notices.router, prefix="/notices", tags=["Avisos de la bodega"])
+api_router.include_router(section_orders.router, prefix="/section-orders", tags=["Pedido mensual por sección"])
+api_router.include_router(vigilance.router, prefix="/vigilance", tags=["Reactivovigilancia"])
 api_router.include_router(invoices.router, prefix="/invoices", tags=["Facturas"], dependencies=_SIN_BACT)
 api_router.include_router(periods.router, prefix="/periods", tags=["Períodos"], dependencies=_SIN_BACT)
 api_router.include_router(production.router, prefix="/production", tags=["Producción y estadística"], dependencies=_SIN_BACT)

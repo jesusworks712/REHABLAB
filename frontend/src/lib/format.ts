@@ -74,13 +74,19 @@ export function daysUntil(isoDate: string): number {
 
 export type ExpiryLevel = 'ok' | 'warning' | 'critical' | 'expired';
 
-/** Semáforo de vencimiento: verde > 90 días, amarillo 30–90, rojo < 30. */
-export function expiryLevel(isoDate: string): ExpiryLevel {
-  const days = daysUntil(isoDate);
+/** Semáforo de lotes (Dra. Pilar, dic. 2026): rojo < 6 meses, amarillo 6 a 12 meses, verde > 1 año. */
+export const SEMAFORO_ROJO_DIAS = 180;
+export const SEMAFORO_AMARILLO_DIAS = 365;
+
+export function expiryLevelDays(days: number): ExpiryLevel {
   if (days < 0) return 'expired';
-  if (days < 30) return 'critical';
-  if (days <= 90) return 'warning';
+  if (days < SEMAFORO_ROJO_DIAS) return 'critical';
+  if (days <= SEMAFORO_AMARILLO_DIAS) return 'warning';
   return 'ok';
+}
+
+export function expiryLevel(isoDate: string): ExpiryLevel {
+  return expiryLevelDays(daysUntil(isoDate));
 }
 
 export function describeDays(days: number): string {

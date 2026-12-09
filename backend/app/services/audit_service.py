@@ -41,14 +41,14 @@ class AuditScopeError(ServiceError):
 
 CATEGORIAS: dict[str, tuple[str, ...]] = {
     "inventario": ("product", "lot", "inventory_movement", "alert", "section_transfer", "bulk_import", "physical_count",
-                   "reagent_request", "temperature_log", "supply_notice"),
+                   "reagent_request", "temperature_log", "supply_notice", "reagent_vigilance"),
     "examenes": ("procedure_log",),
     "kardex": ("kardex_entry", "kardex"),
     "produccion": ("production_import", "ordering_statistic", "reconciliation", "accounting_period"),
     "configuracion": ("lab_equipment", "lab_section", "warehouse", "measurement_unit"),
     "costeo": ("procedure", "procedure_recipe", "overhead_cost", "system_config"),
     "contratos": ("contract", "contract_rate"),
-    "pedidos": ("purchase_order", "purchase_invoice"),
+    "pedidos": ("purchase_order", "purchase_invoice", "section_order"),
     "proveedores": ("supplier", "supplier_product", "supplier_incident"),
     "usuarios": ("user",),
     "reportes": ("report",),
@@ -98,7 +98,8 @@ ENTIDADES = {
     "production_import": "la producción", "ordering_statistic": "la estadística para pedido",
     "reconciliation": "la conciliación", "section_transfer": "el traslado", "lab_equipment": "el equipo",
     "lab_section": "la sección", "warehouse": "la bodega", "measurement_unit": "la unidad de medida",
-    "bulk_import": "una carga masiva",
+    "bulk_import": "una carga masiva", "section_order": "el pedido de sección",
+    "reagent_vigilance": "un evento de reactivovigilancia",
 }
 # Acciones que ya son una frase completa
 FRASES = {

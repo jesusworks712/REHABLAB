@@ -75,8 +75,9 @@ function ControlsCell({ row, editable, period }: { row: PortafolioRow; editable:
 }
 
 /**
- * PORTAFOLIO por examen, como la hoja de Elizabeth: pruebas de los 5 meses anteriores al mes
- * destino, Σ5, promedio de los últimos 3 con datos, +20 %, controles y consumo total del mes.
+ * PORTAFOLIO por examen, como la hoja de Elizabeth: pruebas de los meses base anteriores al mes
+ * destino (12 por defecto), suma, promedio de los meses con datos, + margen, controles y consumo
+ * total para los días de cobertura (37 = 1 mes y 1 semana). Los exámenes remitidos no consumen.
  */
 export default function PortafolioPage() {
   const { user } = useAuth();
@@ -109,7 +110,11 @@ export default function PortafolioPage() {
     <div className="space-y-6">
       <PageHeader
         title="PORTAFOLIO"
-        description="Pruebas por examen de los 5 meses anteriores al mes destino. Consumo total = promedio de los últimos 3 meses con datos + 20 % + controles."
+        description={
+          data.data
+            ? `Pruebas por examen de los ${data.data.parameters.base_months} meses anteriores al mes destino. Consumo total = (promedio de los meses con datos + ${data.data.parameters.safety_percent} % + controles) para ${data.data.parameters.coverage_days} días.`
+            : 'Pruebas por examen de los meses anteriores al mes destino.'
+        }
         actions={
           <button type="button" className="btn-secondary" onClick={exportXlsx} disabled={!d?.rows.length}>
             <Download className="h-4 w-4" aria-hidden /> Exportar Excel
@@ -140,7 +145,7 @@ export default function PortafolioPage() {
           </div>
           {d.months_with_data === 0 ? (
             <p className="card p-6 text-center text-sm text-muted">
-              No hay producción en los 5 meses anteriores a {d.label}. <Link to="/produccion/enterprise" className="text-primary-700 hover:underline">Importa los informes de Enterprise</Link>.
+              No hay producción en los {d.parameters.base_months} meses anteriores a {d.label}. <Link to="/produccion/enterprise" className="text-primary-700 hover:underline">Importa los informes de Enterprise</Link>.
             </p>
           ) : (
             <div className="card relative overflow-x-auto">
@@ -154,13 +159,13 @@ export default function PortafolioPage() {
                         {m.label}
                       </th>
                     ))}
-                    <th className="px-3 py-2 text-right">Σ 5 meses</th>
+                    <th className="px-3 py-2 text-right">Suma</th>
                     <th className="px-3 py-2 text-right" title={`Promedio de ${d.avg_months.join(', ')}`}>
-                      Prom. 3 m
+                      Promedio
                     </th>
-                    <th className="px-3 py-2 text-right">+20&nbsp;%</th>
+                    <th className="px-3 py-2 text-right">+{d.parameters.safety_percent}&nbsp;%</th>
                     <th className="px-3 py-2 text-right">Controles</th>
-                    <th className="px-3 py-2 text-right">Consumo total</th>
+                    <th className="px-3 py-2 text-right" title={`Para ${d.parameters.coverage_days} días`}>Consumo total</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -174,6 +179,7 @@ export default function PortafolioPage() {
                           <td className="max-w-xs px-3 py-1.5">
                             <span className="line-clamp-2">{r.name}</span>
                             {r.needs_review && <Badge tone="warning">Por revisar</Badge>}
+                            {!r.processed_in_lab && <Badge tone="neutral">Se remite</Badge>}
                           </td>
                           {r.months.map((m) => (
                             <td key={m.period} className="px-3 py-1.5 text-right tabular-nums text-slate-600">
@@ -207,7 +213,7 @@ export default function PortafolioPage() {
               </table>
             </div>
           )}
-          <p className="text-xs text-muted">Mes destino: {capital(d.label)}. Los meses sin datos no cuentan en el promedio.</p>
+          <p className="text-xs text-muted">Mes destino: {capital(d.label)}. Los meses sin datos no cuentan en el promedio. Los exámenes que se remiten a otro laboratorio no suman consumo.</p>
         </>
       )}
     </div>

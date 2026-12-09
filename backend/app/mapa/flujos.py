@@ -67,6 +67,8 @@ MODULOS: dict[str, Modulo] = {
     "configuracion": Modulo("Configuración", "ROLES_CONFIGURACION"),
     "usuarios": Modulo("Usuarios", "ROLES_GESTION_USUARIOS"),
     "mapa": Modulo("Mapa del sistema", "ROLES_MAPA"),
+    "pedido_seccion": Modulo("Pedido mensual por sección", "ROLES_VER_PEDIDO_SECCION"),
+    "reactivovigilancia": Modulo("Reactivovigilancia", "ROLES_VER_VIGILANCIA"),
 }
 
 
@@ -121,6 +123,19 @@ FLUJOS: list[Flujo] = [
           "Consulta el log de auditoría y la trazabilidad por examen", "ROLES_VER_AUDITORIA"),
     Flujo("admin", "coordinador", "usuarios", "Administra usuarios",
           "Crea usuarios, asigna roles y restablece contraseñas", "ROLES_GESTION_USUARIOS"),
+    # Pedido mensual por sección y reactivovigilancia (Dra. Pilar, dic. 2026; migración 016)
+    Flujo("bacteriologo", "coordinador", "pedido_seccion", "Envía el pedido de su sección",
+          "Arma el formato de pedido del mes con la estadística y lo envía a revisión",
+          "ROLES_PEDIDO_SECCION", "solicitud"),
+    Flujo("coordinador", "bacteriologo", "pedido_seccion", "Revisa o devuelve",
+          "Fija lo aprobado después del inventario, o lo devuelve con motivo",
+          "ROLES_REVISAR_PEDIDO_SECCION", "aprobacion"),
+    Flujo("estadistica", "coordinador", "pedido_seccion", "Consolida en compras",
+          "Convierte lo aprobado de las secciones en pedidos de compra en borrador",
+          "ROLES_CONSOLIDAR_PEDIDO_SECCION"),
+    Flujo("bacteriologo", "coordinador", "reactivovigilancia", "Reporta un evento",
+          "Falla de calidad, incidente o evento adverso con un reactivo; la responsable lo analiza y reporta",
+          "ROLES_REGISTRAR_VIGILANCIA", "incidente"),
     # Solicitudes a la bodega (entrevista con Jair, dic. 2026)
     Flujo("bacteriologo", "auxiliar", "solicitudes", "Solicita reactivos",
           "Pide a la bodega lo que necesita para el proceso, en vez de sacarlo de la nevera sin avisar",

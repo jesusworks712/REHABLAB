@@ -44,8 +44,11 @@ export const permissions = {
   /** Historial de exámenes; el auxiliar solo ve los que él registró */
   viewExamHistory: can('admin', 'coordinador', 'gerencia', 'auditor', 'auxiliar'),
   // Kardex personal
+  /** Registrar y anular en el Kardex */
   kardex: can('admin', 'coordinador', 'bacteriologo'),
-  superviseKardex: can('admin', 'coordinador'),
+  /** Ver Kardex; la bodega (auxiliar) consulta el de los bacteriólogos sin modificarlo (Dra. Pilar) */
+  viewKardex: can('admin', 'coordinador', 'bacteriologo', 'auxiliar'),
+  superviseKardex: can('admin', 'coordinador', 'auxiliar'),
   // Bodega (014): solicitudes de reactivos y temperaturas (igual que deps.py)
   requestReagents: can('admin', 'coordinador', 'bacteriologo'),
   deliverReagents: can('admin', 'coordinador', 'auxiliar'),
@@ -61,6 +64,8 @@ export const permissions = {
   // Producción, estadística y conciliación
   production: can('admin', 'coordinador'),
   viewProduction: can('admin', 'coordinador', 'gerencia', 'auditor', 'compras', 'estadistica'),
+  /** Estadística de pedido, PORTAFOLIO y plan de compras: además bodega y bacteriólogos (solo consulta) */
+  viewStatistics: can('admin', 'coordinador', 'gerencia', 'auditor', 'compras', 'estadistica', 'auxiliar', 'bacteriologo'),
   /** Subir los informes de estadística de Enterprise (migración 009) */
   importEnterprise: can('admin', 'coordinador', 'estadistica'),
   /** Calcular la estadística de pedido por reactivo */

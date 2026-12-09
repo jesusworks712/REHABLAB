@@ -1,5 +1,6 @@
-"""Conteo físico mensual de bodega y neveras: abrir, registrar cantidades, finalizar y ajustar."""
+"""Conteo físico mensual de bodega, neveras y lo que tiene cada bacteriólogo: abrir, contar, finalizar y ajustar."""
 
+import uuid
 from datetime import date
 from typing import Literal
 
@@ -19,7 +20,10 @@ ajustador = require_roles(*ROLES_AJUSTAR_CONTEO)
 
 
 class CountCreate(BaseModel):
-    warehouse_id: int
+    """Una bodega o nevera (`warehouse_id`) o lo que tiene un bacteriólogo (`holder_user_id`, migración 016)."""
+
+    warehouse_id: int | None = None
+    holder_user_id: uuid.UUID | None = None
     performed_date: date | None = None
     notes: str | None = Field(default=None, max_length=1000)
 
@@ -44,7 +48,8 @@ async def list_counts(
 
 @router.post("/", status_code=status.HTTP_201_CREATED)
 async def open_count(data: CountCreate, db: AsyncSession = Depends(get_db), user: User = Depends(contador)):
-    return await physical_count_service.crear(db, data.warehouse_id, data.performed_date, data.notes, user.id)
+    return await physical_count_service.crear(db, data.warehouse_id, data.performed_date, data.notes, user.id,
+                                              data.holder_user_id)
 
 
 @router.get("/{count_id}")

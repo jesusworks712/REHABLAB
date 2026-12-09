@@ -81,13 +81,24 @@ function ParametersTab() {
               save.mutate(p);
             }}
           >
-            <FormField
-              className="min-w-[16rem] flex-1"
-              label={p.label}
-              inputMode={p.type === 'int' ? 'numeric' : undefined}
-              value={values[p.key] ?? ''}
-              onChange={(v) => setValues((prev) => ({ ...prev, [p.key]: v }))}
-            />
+            {p.type === 'user' ? (
+              <SelectField
+                className="min-w-[16rem] flex-1"
+                label={p.label}
+                value={values[p.key] ?? ''}
+                onChange={(v) => setValues((prev) => ({ ...prev, [p.key]: v }))}
+                placeholder="Sin asignar"
+                options={p.options ?? []}
+              />
+            ) : (
+              <FormField
+                className="min-w-[16rem] flex-1"
+                label={p.label}
+                inputMode={p.type === 'int' ? 'numeric' : undefined}
+                value={values[p.key] ?? ''}
+                onChange={(v) => setValues((prev) => ({ ...prev, [p.key]: v }))}
+              />
+            )}
             <button type="submit" className="btn-secondary" disabled={!changed || save.isPending}>
               Guardar
             </button>
@@ -112,6 +123,7 @@ function SectionsTab() {
   const [description, setDescription] = useState('');
   const [responsible, setResponsible] = useState('');
   const [active, setActive] = useState(true);
+  const [processed, setProcessed] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const edit = (s: SectionConfig | null) => {
@@ -121,6 +133,7 @@ function SectionsTab() {
     setDescription(s?.description ?? '');
     setResponsible(s?.responsible_user_id ?? '');
     setActive(s?.is_active ?? true);
+    setProcessed(s?.processed_in_lab ?? true);
     setError(null);
     setOpen(true);
   };
@@ -134,6 +147,7 @@ function SectionsTab() {
           description: emptyToNull(description),
           responsible_user_id: responsible || null,
           is_active: active,
+          processed_in_lab: processed,
         },
         editing?.id,
       ),
@@ -150,7 +164,16 @@ function SectionsTab() {
     { key: 'code', header: 'Código', render: (s) => <span className="font-mono text-xs">{s.code ?? '—'}</span> },
     { key: 'resp', header: 'Responsable', render: (s) => s.responsible ?? '—' },
     { key: 'products', header: 'Productos', align: 'right', render: (s) => <span className="tabular-nums">{s.products}</span> },
-    { key: 'active', header: 'Estado', render: (s) => <ActiveBadge active={s.is_active} /> },
+    {
+      key: 'active',
+      header: 'Estado',
+      render: (s) => (
+        <span className="flex flex-wrap items-center gap-1">
+          <ActiveBadge active={s.is_active} />
+          {!s.processed_in_lab && <span className="text-xs text-muted">Se remite</span>}
+        </span>
+      ),
+    },
     {
       key: 'edit',
       header: '',
@@ -210,6 +233,15 @@ function SectionsTab() {
           )}
           <label className="flex items-center gap-2 text-sm text-slate-700">
             <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} /> Activa
+          </label>
+          <label className="flex items-start gap-2 text-sm text-slate-700">
+            <input type="checkbox" className="mt-0.5" checked={processed} onChange={(e) => setProcessed(e.target.checked)} />
+            <span>
+              Se procesa en el laboratorio
+              <span className="block text-xs text-slate-500">
+                Desmarcar si se remite a otro laboratorio: sus exámenes no cuentan en el pedido ni en la conciliación.
+              </span>
+            </span>
           </label>
           {error && <p className="text-sm text-danger-700">{error}</p>}
         </form>

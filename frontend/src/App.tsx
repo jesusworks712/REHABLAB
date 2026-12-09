@@ -123,14 +123,14 @@ export default function App() {
           <Route path="bodega/solicitudes" element={only(p.viewRequests, <SolicitudesPage />)} />
           <Route path="inventario/temperaturas" element={only(p.viewTemperatures, <TemperaturasPage />)} />
           <Route path="inventario/carga-masiva" element={only(p.bulkImport, <BulkImportPage />)} />
-          <Route path="kardex" element={only(p.kardex, <MyKardexPage />)} />
+          <Route path="kardex" element={only(p.viewKardex, <MyKardexPage />)} />
           <Route path="kardex/resumen" element={only(p.superviseKardex, <KardexOverviewPage />)} />
           <Route path="produccion/importar" element={only(p.production, <ProductionImportPage />)} />
           <Route path="produccion/resumen" element={only(p.viewProduction, <ProductionSummaryPage />)} />
-          <Route path="produccion/estadistica" element={only(p.viewProduction, <StatisticsPage key="estadistica" />)} />
+          <Route path="produccion/estadistica" element={only(p.viewStatistics, <StatisticsPage key="estadistica" />)} />
           <Route path="produccion/enterprise" element={only(p.viewProduction, <EnterpriseImportPage />)} />
-          <Route path="produccion/portafolio" element={only(p.viewProduction, <PortafolioPage />)} />
-          <Route path="produccion/plan-compras" element={only(p.viewProduction, <PurchasePlanPage />)} />
+          <Route path="produccion/portafolio" element={only(p.viewStatistics, <PortafolioPage />)} />
+          <Route path="produccion/plan-compras" element={only(p.viewStatistics, <PurchasePlanPage />)} />
           <Route path="produccion/cups" element={only(p.viewProduction, <EnterpriseCupsPage />)} />
           <Route path="conciliacion" element={only(p.viewProduction, <ReconciliationPage />)} />
           <Route path="periodos" element={only(p.periods, <PeriodsPage />)} />

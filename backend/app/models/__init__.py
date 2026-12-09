@@ -17,6 +17,7 @@ from app.models.lab import (
     AccountingPeriod, BacteriologistSection, EquipmentProcedure, IncidentType, KardexEntry, LabEquipment,
     MonthlyReconciliation, OrderingStatistic, PhysicalCount, PhysicalCountItem, ProductionImport, ProductionRecord,
     ReagentRequest, ReagentRequestDelivery, ReagentRequestItem, SectionTransfer, StorageTemperatureLog, PurchaseInvoice, SupplyNotice,
+    ReagentVigilanceEvent, SectionOrder, SectionOrderItem,
 )
 
 __all__ = [
@@ -36,4 +37,5 @@ __all__ = [
     "ReagentRequest", "ReagentRequestItem", "ReagentRequestDelivery", "StorageTemperatureLog",
     "PurchaseInvoice", "SupplyNotice",
     "PhysicalCount", "PhysicalCountItem",
+    "SectionOrder", "SectionOrderItem", "ReagentVigilanceEvent",
 ]

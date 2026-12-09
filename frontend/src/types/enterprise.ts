@@ -122,6 +122,13 @@ export interface PortafolioMonth {
   source: MonthSource;
 }
 
+/** Parámetros del cálculo del pedido (Configuración → Parámetros; Dra. Pilar, dic. 2026) */
+export interface OrderParameters {
+  base_months: number;
+  safety_percent: number;
+  coverage_days: number;
+}
+
 export interface PortafolioRow {
   procedure_id: number;
   cups: string;
@@ -129,6 +136,8 @@ export interface PortafolioRow {
   section_id: number | null;
   section: string | null;
   needs_review: boolean;
+  /** false = se remite a otro laboratorio: sin consumo */
+  processed_in_lab: boolean;
   months: { period: string; value: number | null }[];
   sum_5_months: number;
   avg_3_months: number | null;
@@ -143,11 +152,13 @@ export interface Portafolio {
   months: PortafolioMonth[];
   months_with_data: number;
   avg_months: string[];
+  parameters: OrderParameters;
   rows: PortafolioRow[];
   totals: { exams: number; sum_5_months: number; avg_3_months: number; controls: number; total_month: number };
 }
 
-export type PlanStatus = 'comprar_urgente' | 'comprar' | 'suficiente' | 'sin_receta' | 'sin_rendimiento' | 'sin_datos';
+export type PlanStatus =
+  | 'comprar_urgente' | 'comprar' | 'suficiente' | 'sin_receta' | 'sin_rendimiento' | 'sin_datos' | 'se_remite';
 
 export interface PlanRow {
   procedure_id: number;
@@ -168,6 +179,8 @@ export interface PlanRow {
   total_reagent_value: number | null;
   stock_tests: number | null;
   stock_kits: number | null;
+  /** Pruebas que alcanzan con lo que tienen los bacteriólogos (Kardex); ya van dentro de stock_tests */
+  holders_tests?: number | null;
   pending_tests: number | null;
   balance_tests: number | null;
   coverage_days: number | null;
@@ -186,6 +199,8 @@ export interface PlanReagent {
   exams: string[];
   demand: number;
   useful_stock: number;
+  /** En poder de los bacteriólogos según su Kardex */
+  holders_stock: number;
   pending: number;
   per_kit: number;
   kits_to_buy: number;
@@ -197,6 +212,7 @@ export interface PurchasePlan {
   label: string;
   months: PortafolioMonth[];
   avg_months: string[];
+  parameters: OrderParameters;
   rows: PlanRow[];
   by_reagent: PlanReagent[];
   summary: {
@@ -207,6 +223,7 @@ export interface PurchasePlan {
     no_recipe: number;
     no_yield: number;
     no_data: number;
+    referred: number;
     reagents_to_buy: number;
     purchase_value: number;
   };

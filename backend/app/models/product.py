@@ -21,6 +21,8 @@ class LabSection(Base):
     responsible_user_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
     # Texto del área en los informes de Enterprise ("QUIM QUIMICA"), migración 009
     enterprise_name: Mapped[str | None] = mapped_column(String(200))
+    # False = el área se remite: no cuenta en pedidos ni conciliación (migración 016)
+    processed_in_lab: Mapped[bool] = mapped_column(Boolean, default=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(default=ahora_utc)
 
