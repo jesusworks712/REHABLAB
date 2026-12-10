@@ -161,7 +161,10 @@ async def crear(db: AsyncSession, data: RequestCreate, actor: User) -> dict:
         ids = {s["id"] for s in mias}
         if not ids:
             raise BusinessRuleError("No tienes secciones asignadas: pide a coordinación que te las asigne")
-        ajenos = [productos[i.product_id].name for i in data.items if productos[i.product_id].section_id not in ids]
+        # section_id=None = bodega general; cualquier bacteriólogo puede pedirlo
+        ajenos = [productos[i.product_id].name for i in data.items
+                  if productos[i.product_id].section_id is not None
+                  and productos[i.product_id].section_id not in ids]
         if ajenos:
             raise BusinessRuleError("Estos productos no son de tus secciones: " + ", ".join(f"«{n}»" for n in ajenos))
         seccion_id = next((s["id"] for s in mias if s["is_primary"]), mias[0]["id"])

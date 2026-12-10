@@ -1,3 +1,52 @@
+// ── Kardex digital de bodega (migración 017) ─────────────────────────────────
+
+export type KardexDraftStatus = 'borrador' | 'importado';
+
+export interface KardexDraftRow {
+  hoja: string;             // 'DISPOSITIVOS MEDICOS' | 'INSUMOS' | 'REACTIVOS' | 'MEDICAMENTO'
+  nombre: string;
+  lote: string;
+  vencimiento: string | null;
+  invima: string;
+  fabricante: string;
+  proveedor: string;
+  saldo_anterior: number;
+  total_entradas: number;
+  total_salidas: number;
+  dias_entradas: Record<string, number>;
+  dias_salidas: Record<string, number>;
+}
+
+export interface KardexDraft {
+  period: string;             // AAAA-MM
+  status: KardexDraftStatus;
+  rows: KardexDraftRow[];
+  updated_at: string | null;
+}
+
+export interface KardexImportResult {
+  ok: boolean;
+  periodo?: string;
+  referencia?: string;
+  replace?: boolean;
+  summary?: {
+    total: number;
+    lotes_creados?: number;
+    lotes_actualizados?: number;
+    movimientos_creados?: number;
+    movimientos_borrados?: number;
+    errors: number;
+    // preview fields
+    ok?: number;
+    lotes_a_crear?: number;
+    lotes_a_actualizar?: number;
+  };
+  advertencias?: string[];
+  errores?: { fila: number; hoja: string; nombre: string; lote: string; error: string }[];
+  filas?: object[];
+  error?: string;
+}
+
 // Bodega (migración 014): solicitudes de reactivos y temperaturas de neveras
 
 export type RequestStatus = 'pendiente' | 'entregada' | 'rechazada' | 'cancelada';

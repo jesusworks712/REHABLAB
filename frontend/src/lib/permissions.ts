@@ -73,16 +73,25 @@ export const permissions = {
   periods: can('admin', 'coordinador'),
   reopenPeriod: can('admin'),
   // Proveedores
-  viewSuppliers: can('admin', 'coordinador', 'compras', 'gerencia', 'auditor', 'estadistica'),
+  viewSuppliers: can('admin', 'coordinador', 'compras', 'gerencia', 'auditor', 'estadistica', 'auxiliar'),
   editSuppliers: can('admin', 'coordinador', 'compras'),
   reportIncidents: can('admin', 'coordinador', 'compras', 'auxiliar'),
   resolveIncidents: can('admin', 'coordinador', 'compras'),
   // Pedidos
-  viewOrders: can('admin', 'coordinador', 'compras', 'gerencia', 'auditor', 'auxiliar', 'estadistica'),
+  viewOrders: can('admin', 'coordinador', 'compras', 'gerencia', 'auditor', 'auxiliar', 'estadistica', 'bacteriologo'),
   /** Crear pedidos en borrador; estadística (Elizabeth) los arma y coordinación los aprueba */
-  editOrders: can('admin', 'coordinador', 'compras', 'estadistica'),
+  editOrders: can('admin', 'coordinador', 'compras', 'estadistica', 'auxiliar'),
   approveOrders: can('admin', 'coordinador'),
   receiveOrders: can('admin', 'coordinador', 'auxiliar'),
+  // Pedido por sección (migración 016): bacteriólogo crea, coordinador revisa, estadística consolida
+  viewSectionOrders: can('admin', 'coordinador', 'bacteriologo', 'auxiliar', 'estadistica', 'compras', 'gerencia', 'auditor'),
+  createSectionOrder: can('admin', 'coordinador', 'bacteriologo'),
+  reviewSectionOrder: can('admin', 'coordinador'),
+  consolidateSectionOrder: can('admin', 'coordinador', 'estadistica'),
+  // Reactivovigilancia (migración 016)
+  viewVigilance: can('admin', 'coordinador', 'bacteriologo', 'auxiliar', 'gerencia', 'auditor'),
+  registerVigilance: can('admin', 'coordinador', 'bacteriologo', 'auxiliar'),
+  manageVigilance: can('admin', 'coordinador'),
   // Administración
   viewAudit: can('admin', 'auditor'),
   settings: can('admin', 'coordinador'),

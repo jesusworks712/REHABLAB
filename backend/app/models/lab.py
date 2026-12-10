@@ -483,3 +483,19 @@ class ReagentVigilanceEvent(Base):
     created_by: Mapped[uuid.UUID] = _user_fk(False)
     created_at: Mapped[datetime] = mapped_column(default=ahora_utc)
     updated_at: Mapped[datetime] = mapped_column(default=ahora_utc, onupdate=ahora_utc)
+
+
+# ---------------------------------------------------------------- Kardex digital de bodega (017)
+class WarehouseKardexDraft(Base):
+    """Borrador del Kardex mensual de bodega (AD-LAB-FOK-01). Migración 017."""
+
+    __tablename__ = "warehouse_kardex_drafts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    period: Mapped[str] = mapped_column(String(7), nullable=False, unique=True)
+    rows: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="borrador")
+    created_by: Mapped[uuid.UUID | None] = _user_fk()
+    updated_by: Mapped[uuid.UUID | None] = _user_fk()
+    created_at: Mapped[datetime] = mapped_column(default=ahora_utc)
+    updated_at: Mapped[datetime] = mapped_column(default=ahora_utc, onupdate=ahora_utc)

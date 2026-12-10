@@ -9,6 +9,7 @@ import FormField from '@/components/ui/FormField';
 import PageHeader from '@/components/ui/PageHeader';
 import SelectField from '@/components/ui/SelectField';
 import { useOrder, useSaveOrder, useSupplier, useSupplierList } from '@/hooks/usePurchasing';
+import { useProducts } from '@/hooks/useProducts';
 import { getErrorMessage } from '@/lib/errors';
 import { emptyToNull, parseDecimal } from '@/lib/forms';
 import { formatCOP, todayBogota } from '@/lib/format';
@@ -50,6 +51,9 @@ export default function PurchaseOrderFormPage() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [loaded, setLoaded] = useState(!isEdit);
   const supplier = useSupplier(supplierId ?? undefined);
+  // Cuando el proveedor no tiene productos enlazados, mostramos todo el catálogo
+  const allProducts = useProducts({ per_page: 500 });
+  const hasCatalog = (supplier.data?.products?.length ?? 0) > 0;
 
   useEffect(() => {
     const o = order.data;
@@ -74,18 +78,43 @@ export default function PurchaseOrderFormPage() {
 
   const catalog = useMemo(() => supplier.data?.products ?? [], [supplier.data]);
   const catalogIds = new Set(catalog.map((p) => p.product_id));
-  const options = catalog
-    .filter((p) => !lines.some((l) => l.product_id === p.product_id))
-    .map((p) => ({ value: p.product_id, label: p.product_name, detail: p.internal_code ?? undefined }));
+
+  // Si el proveedor tiene catálogo enlazado usamos ese; si no, todos los productos activos
+  const options = useMemo(() => {
+    if (hasCatalog) {
+      return catalog
+        .filter((p) => !lines.some((l) => l.product_id === p.product_id))
+        .map((p) => ({ value: p.product_id, label: p.product_name, detail: p.internal_code ?? undefined }));
+    }
+    const all = allProducts.data?.data ?? [];
+    return all
+      .filter((p) => !lines.some((l) => l.product_id === p.id))
+      .map((p) => ({
+        value: p.id,
+        label: p.name,
+        // detail is fully searchable: section name lets Jair type "quimica", "hemato", etc.
+        detail: [p.section?.name, p.internal_code].filter(Boolean).join(' · ') || undefined,
+      }));
+  }, [hasCatalog, catalog, allProducts.data, lines]);
 
   const addLine = (productId: number | null) => {
     setToAdd(null);
-    const p = catalog.find((c) => c.product_id === productId);
-    if (!p) return;
-    setLines((ls) => [
-      ...ls,
-      { key: nextKey++, product_id: p.product_id, product_name: p.product_name, unit: p.unit, quantity: '', unit_price: p.unit_price != null ? String(p.unit_price) : '' },
-    ]);
+    if (!productId) return;
+    if (hasCatalog) {
+      const p = catalog.find((c) => c.product_id === productId);
+      if (!p) return;
+      setLines((ls) => [
+        ...ls,
+        { key: nextKey++, product_id: p.product_id, product_name: p.product_name, unit: p.unit, quantity: '', unit_price: p.unit_price != null ? String(p.unit_price) : '' },
+      ]);
+    } else {
+      const p = (allProducts.data?.data ?? []).find((x) => x.id === productId);
+      if (!p) return;
+      setLines((ls) => [
+        ...ls,
+        { key: nextKey++, product_id: p.id, product_name: p.name, unit: p.unit?.abbreviation ?? null, quantity: '', unit_price: '' },
+      ]);
+    }
     setErrors((e) => ({ ...e, items: '' }));
   };
 
@@ -111,8 +140,11 @@ export default function PurchaseOrderFormPage() {
       if (p === null || Number.isNaN(p) || p <= 0) e[`p${l.key}`] = 'Precio mayor que cero';
     }
     if (delivery && delivery < todayBogota()) e.delivery = 'No puede ser una fecha pasada';
-    const outside = lines.filter((l) => supplier.data && !catalogIds.has(l.product_id));
-    if (outside.length) e.items = `No están en el catálogo de este proveedor: ${outside.map((l) => l.product_name).join(', ')}`;
+    // Validar catálogo solo cuando el proveedor sí tiene productos enlazados
+    if (hasCatalog) {
+      const outside = lines.filter((l) => !catalogIds.has(l.product_id));
+      if (outside.length) e.items = `No están en el catálogo de este proveedor: ${outside.map((l) => l.product_name).join(', ')}`;
+    }
     setErrors(e);
     if (Object.keys(e).some((k) => e[k])) return;
 
@@ -160,7 +192,7 @@ export default function PurchaseOrderFormPage() {
       </Link>
       <PageHeader
         title={isEdit ? `Editar borrador ${order.data?.order_number ?? ''}` : 'Nuevo pedido manual'}
-        description="Solo se pueden pedir productos del catálogo del proveedor. Cantidades en la unidad de medida del producto."
+        description="Elige el proveedor y agrega los productos. Si el proveedor no tiene catálogo enlazado, aparecen todos los productos disponibles."
       />
 
       <form onSubmit={handleSubmit} noValidate className="max-w-5xl space-y-6">
@@ -191,7 +223,12 @@ export default function PurchaseOrderFormPage() {
                 value={toAdd}
                 onChange={addLine}
                 options={options}
-                placeholder={!supplierId ? 'Primero elige el proveedor' : catalog.length === 0 && !supplier.isLoading ? 'Este proveedor no tiene productos en su catálogo' : 'Busca por nombre o código…'}
+                placeholder={
+                  !supplierId ? 'Primero elige el proveedor'
+                  : (supplier.isLoading || allProducts.isLoading) ? 'Cargando productos…'
+                  : allProducts.isError ? 'Error al cargar productos — recarga la página'
+                  : `Busca por nombre o sección (${options.length} disponibles)…`
+                }
               />
             </div>
             {supplierId && (
@@ -227,7 +264,7 @@ export default function PurchaseOrderFormPage() {
                   lines.map((l) => {
                     const q = parseDecimal(l.quantity) ?? 0;
                     const p = parseDecimal(l.unit_price) ?? 0;
-                    const outside = !!supplier.data && !catalogIds.has(l.product_id);
+                    const outside = hasCatalog && !catalogIds.has(l.product_id);
                     return (
                       <tr key={l.key} className={outside ? 'bg-danger-50/50' : undefined}>
                         <td className="px-4 py-2">

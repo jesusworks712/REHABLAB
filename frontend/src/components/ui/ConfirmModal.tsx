@@ -37,7 +37,7 @@ export default function ConfirmModal({ open, title, message, confirmLabel, dange
         </>
       }
     >
-      <p className="text-sm text-slate-600">{message}</p>
+      <div className="text-sm text-slate-600">{message}</div>
     </Modal>
   );
 }

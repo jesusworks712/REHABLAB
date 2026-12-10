@@ -56,9 +56,13 @@ import PhysicalCountDetailPage from '@/pages/PhysicalCountDetailPage';
 import AvisosPage from '@/pages/bodega/AvisosPage';
 import SolicitudesPage from '@/pages/bodega/SolicitudesPage';
 import FacturasPage from '@/pages/bodega/FacturasPage';
+import KardexBodegaPage from '@/pages/bodega/KardexBodegaPage';
 import SemaforoPage from '@/pages/bodega/SemaforoPage';
 import TemperaturasPage from '@/pages/bodega/TemperaturasPage';
 import UsersPage from '@/pages/UsersPage';
+import SectionOrdersPage from '@/pages/SectionOrdersPage';
+import SectionOrderDetailPage from '@/pages/SectionOrderDetailPage';
+import VigilancePage from '@/pages/VigilancePage';
 import { PageSkeleton } from '@/components/ui/Skeleton';
 
 // El mapa trae React Flow y dagre: se carga solo al abrir la página
@@ -121,6 +125,7 @@ export default function App() {
           <Route path="facturas" element={only(p.viewOrders, <FacturasPage />)} />
           <Route path="inventario/semaforo" element={only(p.viewInventory, <SemaforoPage />)} />
           <Route path="bodega/solicitudes" element={only(p.viewRequests, <SolicitudesPage />)} />
+          <Route path="bodega/kardex" element={only(p.deliverReagents, <KardexBodegaPage />)} />
           <Route path="inventario/temperaturas" element={only(p.viewTemperatures, <TemperaturasPage />)} />
           <Route path="inventario/carga-masiva" element={only(p.bulkImport, <BulkImportPage />)} />
           <Route path="kardex" element={only(p.viewKardex, <MyKardexPage />)} />
@@ -156,7 +161,7 @@ export default function App() {
           <Route path="suppliers/new" element={only(p.editSuppliers, <SupplierFormPage key="nuevo" />)} />
           <Route path="suppliers/:id" element={only(p.viewSuppliers, <SupplierDetailPage />)} />
           <Route path="suppliers/:id/edit" element={only(p.editSuppliers, <SupplierFormPage key="editar" />)} />
-          <Route path="suppliers/:id/incidentes" element={only(p.resolveIncidents, <SupplierIncidentsPage />)} />
+          <Route path="suppliers/:id/incidentes" element={only(p.viewSuppliers, <SupplierIncidentsPage />)} />
           <Route path="proveedores/:id/incidentes" element={<SupplierIncidentsRedirect />} />
           <Route path="orders" element={only(p.viewOrders, <PurchaseOrderListPage />)} />
           <Route path="orders/new" element={only(p.editOrders, <PurchaseOrderFormPage key="nuevo" />)} />
@@ -164,6 +169,9 @@ export default function App() {
           <Route path="orders/:id/edit" element={only(p.editOrders, <PurchaseOrderFormPage key="editar" />)} />
           <Route path="reportes" element={only((r) => p.supplyReports(r) || p.auditReports(r), <ReportsPage />)} />
           <Route path="admin/audit" element={only(p.viewAudit, <AuditLogPage />)} />
+          <Route path="pedidos/seccion" element={only(p.viewSectionOrders, <SectionOrdersPage />)} />
+          <Route path="pedidos/seccion/:id" element={only(p.viewSectionOrders, <SectionOrderDetailPage />)} />
+          <Route path="reactivovigilancia" element={only(p.viewVigilance, <VigilancePage />)} />
           <Route path="*" element={<NotFound />} />
         </Route>
       </Route>
