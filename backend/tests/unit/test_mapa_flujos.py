@@ -52,7 +52,7 @@ def test_un_flujo_invalido_se_detecta(malo):
 
 def test_modulos_por_rol_salen_de_los_permisos(monkeypatch):
     m = {r["id"]: r for r in mapa_roles()["roles"]}
-    assert m["bacteriologo"]["modulos"] == ["kardex", "solicitudes", "avisos"]
+    assert m["bacteriologo"]["modulos"] == ["kardex", "solicitudes", "avisos", "pedidos", "pedido_seccion", "reactivovigilancia"]
     assert "usuarios" in m["admin"]["modulos"] and "usuarios" not in m["coordinador"]["modulos"]
     # Si cambia un permiso, el mapa cambia solo
     monkeypatch.setattr(deps, "ROLES_GESTION_USUARIOS", ("admin", "coordinador"))

@@ -21,7 +21,7 @@ async def list_products(
     section_id: int | None = None,
     is_active: bool = True,
     page: int = Query(1, ge=1),
-    per_page: int = Query(25, ge=1, le=200),
+    per_page: int = Query(25, ge=1, le=500),
 ):
     """Listar productos con búsqueda, filtro por sección y paginación."""
     return await product_service.listar_productos(db, search, section_id, page, per_page, is_active)

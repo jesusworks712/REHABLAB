@@ -49,14 +49,14 @@ ROLES_REGISTRO_EXAMENES = ("admin", "coordinador", "auxiliar")
 ROLES_HISTORIAL_EXAMENES = ("admin", "coordinador", "gerencia", "auditor", "auxiliar")
 ROLES_GESTION_ALERTAS = ("admin", "coordinador", "compras", "auxiliar")
 # Proveedores
-ROLES_VER_PROVEEDORES = ("admin", "coordinador", "compras", "gerencia", "auditor", "estadistica")
+ROLES_VER_PROVEEDORES = ("admin", "coordinador", "compras", "gerencia", "auditor", "estadistica", "auxiliar")
 ROLES_EDITAR_PROVEEDORES = ("admin", "coordinador", "compras")
 ROLES_REGISTRAR_INCIDENTES = ("admin", "coordinador", "compras", "auxiliar")
 ROLES_RESOLVER_INCIDENTES = ("admin", "coordinador", "compras")
 # Pedidos de compra. Recibir crea lotes y entradas: lo hace quien registra movimientos (auxiliar)
-ROLES_VER_PEDIDOS = ("admin", "coordinador", "compras", "gerencia", "auditor", "auxiliar", "estadistica")
+ROLES_VER_PEDIDOS = ("admin", "coordinador", "compras", "gerencia", "auditor", "auxiliar", "estadistica", "bacteriologo")
 # estadistica (Elizabeth) arma los pedidos en borrador; aprobarlos sigue siendo de admin y coordinación
-ROLES_EDITAR_PEDIDOS = ("admin", "coordinador", "compras", "estadistica")
+ROLES_EDITAR_PEDIDOS = ("admin", "coordinador", "compras", "estadistica", "auxiliar")
 ROLES_APROBAR_PEDIDOS = ("admin", "coordinador")
 ROLES_RECIBIR_PEDIDOS = ROLES_MOVIMIENTOS
 ROLES_GESTION_USUARIOS = ("admin",)
@@ -167,6 +167,7 @@ RUTAS_BACTERIOLOGO = (
     "/api/v1/production/statistics",
     "/api/v1/enterprise/statistics/",
     "/api/v1/products/sections",
+    "/api/v1/purchase-orders",   # bacteriólogo puede ver pedidos (GET)
 )
 
 

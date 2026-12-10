@@ -1,6 +1,9 @@
-/** Cliente de la bodega (migración 014): solicitudes de reactivos y temperaturas de neveras. */
+/** Cliente de la bodega (migraciones 014–017). */
 import api, { downloadFile } from './api';
 import type {
+  KardexDraft,
+  KardexDraftRow,
+  KardexImportResult,
   DeliverInput,
   Fridge,
   NoticeInput,
@@ -41,6 +44,31 @@ export const noticeService = {
   create: (data: NoticeInput) => api.post<SupplyNotice>('/notices/', data),
   attend: (id: number, response: string | null) => api.post<SupplyNotice>(`/notices/${id}/attend`, { response }),
   escalate: (id: number, message: string) => api.post<SupplyNotice>(`/notices/${id}/escalate`, { message }),
+};
+
+export const kardexBodegaService = {
+  getDraft: (period: string) =>
+    api.get<KardexDraft>('/bulk/warehouse-kardex/draft', { params: { period } }),
+  saveDraft: (period: string, rows: KardexDraftRow[]) =>
+    api.put<KardexDraft>('/bulk/warehouse-kardex/draft', { period, rows }),
+  preview: (period: string, replace: boolean) =>
+    api.post<KardexImportResult>(`/bulk/warehouse-kardex/draft-import`, null, {
+      params: { period, confirm: false, replace },
+    }),
+  importDraft: (period: string, replace: boolean) =>
+    api.post<KardexImportResult>(`/bulk/warehouse-kardex/draft-import`, null, {
+      params: { period, confirm: true, replace },
+    }),
+  uploadExcel: (file: File, period: string, confirm: boolean, replace: boolean) => {
+    const form = new FormData();
+    form.append('file', file);
+    form.append('confirm', String(confirm));
+    form.append('replace', String(replace));
+    form.append('period', period);
+    return api.post<KardexImportResult>('/bulk/warehouse-kardex', form, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+  },
 };
 
 export const invoiceService = {

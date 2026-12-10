@@ -41,6 +41,8 @@ import {
   Users,
   Wrench,
   X,
+  ClipboardPen,
+  ShieldAlert,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { NavLink, useLocation } from 'react-router-dom';
@@ -82,6 +84,7 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
       { to: '/inventario/traslados', label: 'Traslados', icon: Truck, visible: p.transfers },
       { to: '/inventario/conteos', label: 'Conteo físico', icon: ClipboardCheck, visible: p.viewInventory },
       { to: '/bodega/solicitudes', label: 'Solicitudes de bodega', icon: PackageOpen, visible: (r) => p.viewRequests(r) && r !== 'bacteriologo' },
+      { to: '/bodega/kardex', label: 'Kardex de bodega', icon: ClipboardList, visible: p.deliverReagents },
       { to: '/inventario/temperaturas', label: 'Temperaturas', icon: Thermometer, visible: p.viewTemperatures },
       { to: '/inventario/semaforo', label: 'Semáforo de vencimientos', icon: TrafficCone, visible: p.viewInventory },
       { to: '/inventario/carga-masiva', label: 'Carga masiva', icon: Upload, visible: p.bulkImport },
@@ -136,8 +139,15 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
       { to: '/orders', label: 'Pedidos', icon: ShoppingCart, end: true, visible: p.viewOrders },
       { to: '/pedidos/sugerido', label: 'Pedido sugerido', icon: Sparkles, visible: p.editOrders },
       { to: '/pedidos/aprobar', label: 'Aprobar pedidos', icon: CheckSquare, visible: p.approveOrders },
+      { to: '/pedidos/seccion', label: 'Pedidos por sección', icon: ClipboardPen, visible: p.viewSectionOrders },
       { to: '/suppliers', label: 'Proveedores', icon: Truck, visible: p.viewSuppliers },
       { to: '/facturas', label: 'Facturas', icon: ReceiptText, visible: p.viewOrders },
+    ],
+  },
+  {
+    title: 'Calidad',
+    items: [
+      { to: '/reactivovigilancia', label: 'Reactivovigilancia', icon: ShieldAlert, visible: p.viewVigilance },
     ],
   },
   {
