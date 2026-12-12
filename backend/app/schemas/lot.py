@@ -37,6 +37,16 @@ class LotCreate(BaseModel):
         return self
 
 
+class LotUpdate(BaseModel):
+    """Edición rápida de un lote existente (campos informativos, no cantidades)."""
+
+    supplier_id: int | None = None
+    unit_cost: float | None = Field(default=None, gt=0)
+    purchase_price: float | None = Field(default=None, ge=0)
+    invoice_number: str | None = Field(default=None, max_length=50)
+    notes: str | None = None
+
+
 class LotProductSummary(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

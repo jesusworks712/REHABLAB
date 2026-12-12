@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ClipboardCheck } from 'lucide-react';
+import { ClipboardCheck, Trash2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 
 import Badge from '@/components/ui/Badge';
 import type { BadgeTone } from '@/components/ui/Badge';
+import ConfirmModal from '@/components/ui/ConfirmModal';
 import DataTable from '@/components/ui/DataTable';
 import type { Column } from '@/components/ui/DataTable';
 import FormField from '@/components/ui/FormField';
@@ -21,6 +22,8 @@ import { formatCOP, formatDate, todayBogota } from '@/lib/format';
 import { permissions } from '@/lib/permissions';
 import { physicalCountService } from '@/services/labApi';
 import type { PhysicalCountListItem, PhysicalCountStatus } from '@/types';
+
+const stopPropagation = (e: React.MouseEvent) => e.stopPropagation();
 
 export const COUNT_STATUS: Record<PhysicalCountStatus, { label: string; tone: BadgeTone }> = {
   en_proceso: { label: 'En proceso', tone: 'warning' },
@@ -108,8 +111,20 @@ function NewCountModal({ open, onClose }: { open: boolean; onClose: () => void }
 export default function PhysicalCountsPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const qc = useQueryClient();
   const [status, setStatus] = useState<PhysicalCountStatus | ''>('');
   const [open, setOpen] = useState(false);
+  const [deleting, setDeleting] = useState<PhysicalCountListItem | null>(null);
+  const deleteMut = useMutation({
+    mutationFn: (id: number) => physicalCountService.delete(id),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['physical-counts'] });
+      toast.success('Conteo eliminado');
+      setDeleting(null);
+    },
+    onError: (e) => toast.error(getErrorMessage(e)),
+  });
+  const canCount = permissions.physicalCount(user?.role);
   const counts = useQuery({
     queryKey: ['physical-counts', status],
     queryFn: async () => (await physicalCountService.list({ status: status || undefined })).data,
@@ -145,6 +160,27 @@ export default function PhysicalCountsPage() {
       render: (c) => <span className="tabular-nums">{c.summary.value_surplus ? formatCOP(c.summary.value_surplus) : '—'}</span>,
     },
     { key: 'by', header: 'Abrió', hideOnMobile: true, render: (c) => c.performed_by ?? '—' },
+    ...(canCount
+      ? [{
+          key: 'actions' as const,
+          header: '',
+          align: 'right' as const,
+          render: (c: PhysicalCountListItem) =>
+            c.status === 'en_proceso' ? (
+              // eslint-disable-next-line jsx-a11y/click-events-have-key-events
+              <span onClick={stopPropagation} role="presentation">
+                <button
+                  type="button"
+                  className="rounded p-1 text-slate-400 hover:bg-danger-50 hover:text-danger-600"
+                  title="Eliminar conteo"
+                  onClick={() => setDeleting(c)}
+                >
+                  <Trash2 className="h-4 w-4" aria-hidden />
+                </button>
+              </span>
+            ) : null,
+        }]
+      : []),
   ];
 
   return (
@@ -153,7 +189,7 @@ export default function PhysicalCountsPage() {
         title="Conteo físico"
         description="Conteo mensual de la bodega y las neveras. Las diferencias se justifican y el ajuste al inventario lo aplica coordinación."
         actions={
-          permissions.physicalCount(user?.role) && (
+          canCount && (
             <button type="button" className="btn-primary" onClick={() => setOpen(true)}>
               <ClipboardCheck className="h-4 w-4" aria-hidden /> Nuevo conteo
             </button>
@@ -179,6 +215,20 @@ export default function PhysicalCountsPage() {
         }
       />
       <NewCountModal open={open} onClose={() => setOpen(false)} />
+      <ConfirmModal
+        open={!!deleting}
+        title="Eliminar conteo"
+        message={
+          deleting
+            ? `¿Eliminar «${deleting.warehouse}» del ${formatDate(deleting.performed_date)}? Esta acción no se puede deshacer, pero queda registrada en la auditoría.`
+            : ''
+        }
+        confirmLabel="Eliminar"
+        danger
+        busy={deleteMut.isPending}
+        onConfirm={() => deleting && deleteMut.mutate(deleting.id)}
+        onClose={() => setDeleting(null)}
+      />
     </div>
   );
 }

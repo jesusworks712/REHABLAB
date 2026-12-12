@@ -3,10 +3,10 @@
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import ROLES_ENTRADA_LOTES, ROLES_VENCIMIENTO, get_current_user, require_roles
+from app.api.deps import ROLES_EDITAR_PRODUCTO, ROLES_ENTRADA_LOTES, ROLES_VENCIMIENTO, get_current_user, require_roles
 from app.core.database import get_db
 from app.models.user import User
-from app.schemas.lot import LotCreate, LotDetail, LotRead
+from app.schemas.lot import LotCreate, LotDetail, LotRead, LotUpdate
 from app.services import lot_service
 
 router = APIRouter(dependencies=[Depends(get_current_user)])
@@ -36,6 +36,17 @@ async def check_expiration(
 async def get_lot(lot_id: int, db: AsyncSession = Depends(get_db)):
     """Detalle de un lote."""
     return await lot_service.obtener_lote(db, lot_id)
+
+
+@router.patch("/{lot_id}", response_model=LotDetail)
+async def update_lot(
+    lot_id: int,
+    data: LotUpdate,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(require_roles(*ROLES_EDITAR_PRODUCTO)),
+):
+    """Edición rápida: proveedor, costo, factura y notas."""
+    return await lot_service.actualizar_lote(db, lot_id, data, user.id)
 
 
 @router.post("/", response_model=LotDetail, status_code=status.HTTP_201_CREATED)

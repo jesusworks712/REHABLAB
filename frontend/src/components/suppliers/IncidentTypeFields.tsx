@@ -1,26 +1,20 @@
 import SelectField from '@/components/ui/SelectField';
 import { useIncidentTypes } from '@/hooks/usePurchasing';
-import type { SkylabCategory } from '@/types';
+import type { IncidentCategory } from '@/types';
 
-/** Categorías que se registran como incidente (PROV0000 "Ninguno" no es un incidente). */
-export const SKYLAB_CATEGORIES: SkylabCategory[] = ['Oportunidad', 'Calidad'];
+export const INCIDENT_CATEGORIES: IncidentCategory[] = ['Oportunidad', 'Calidad'];
 
 interface Props {
-  category: SkylabCategory | '';
+  category: IncidentCategory | '';
   typeId: string;
-  onCategoryChange: (c: SkylabCategory | '') => void;
+  onCategoryChange: (c: IncidentCategory | '') => void;
   onTypeChange: (id: string) => void;
   errors?: { category?: string; type?: string };
-  /** Clase de cada campo (p. ej. para ocupar columnas en una grilla) */
   fieldClassName?: string;
   subCriterionClassName?: string;
 }
 
-/**
- * Tipo de incidente del catálogo oficial de SKYLAB: primero la categoría (Oportunidad / Calidad) y
- * luego el sub criterio, mostrado como "PROV8000 — Oportunidad en la entrega del pedido solicitado".
- */
-export default function SkylabTypeFields({
+export default function IncidentTypeFields({
   category,
   typeId,
   onCategoryChange,
@@ -41,15 +35,15 @@ export default function SkylabTypeFields({
         className={fieldClassName}
         value={category}
         onChange={(v) => {
-          onCategoryChange(v as SkylabCategory | '');
+          onCategoryChange(v as IncidentCategory | '');
           onTypeChange('');
         }}
         placeholder={catalog.isLoading ? 'Cargando catálogo…' : 'Selecciona…'}
-        error={errors.category ?? (catalog.isError ? 'No se pudo cargar el catálogo SKYLAB' : undefined)}
-        options={SKYLAB_CATEGORIES.map((c) => ({ value: c, label: c }))}
+        error={errors.category ?? (catalog.isError ? 'No se pudo cargar el catálogo de incidentes' : undefined)}
+        options={INCIDENT_CATEGORIES.map((c) => ({ value: c, label: c }))}
       />
       <SelectField
-        label="Sub criterio (SKYLAB)"
+        label="Sub criterio"
         required
         className={subCriterionClassName ?? fieldClassName}
         value={typeId}

@@ -133,6 +133,13 @@ class ExpiringLot(BaseModel):
     warehouse_name: str | None
 
 
+class PendingActions(BaseModel):
+    purchase_orders: int = 0
+    transfers: int = 0
+    requests: int = 0
+    missing_recipes: int = 0
+
+
 class DashboardOverview(BaseModel):
     kpis: ManagementKPIs
     profit_by_contract: list[ContractProfit]
@@ -141,3 +148,4 @@ class DashboardOverview(BaseModel):
     expiring_lots: list[ExpiringLot]  # vencidos con existencias + vencen en ≤ 90 días, más urgente primero
     expiring_value_90d: float = 0  # valor de los que vencen en ≤ 90 días (aún no vencidos)
     expired_value: float = 0  # valor de los ya vencidos sin descartar: pérdida
+    pending: PendingActions = PendingActions()

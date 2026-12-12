@@ -726,29 +726,72 @@ def _reglas(data: dict) -> str:
             f"alcanza para {p['coverage_days']} días")
 
 
-def reporte_portafolio(data: dict) -> Report:
+def reporte_portafolio(data: dict, plan: dict | None = None) -> Report:
     meses = [Col(mes["label"], f"m{i}", "int", width=11, total=True) for i, mes in enumerate(data["months"])]
     filas = [{**r, **{f"m{i}": v["value"] for i, v in enumerate(r["months"])},
               "estado": "Se remite" if not r["processed_in_lab"] else "Por revisar" if r["needs_review"] else ""}
              for r in data["rows"]]
+    hojas = [Sheet(
+        name="PORTAFOLIO", group_by="section", group_label=lambda s: s or "Sin sección",
+        columns=[Col("CUPS", "cups", width=11), Col("Examen", "name", width=46), *meses,
+                 Col("Suma de los meses", "sum_5_months", "int", width=12, total=True),
+                 Col("Promedio", "avg_3_months", "qty", width=13, total=True),
+                 Col(f"+{data['parameters']['safety_percent']} %", "additional_20", "qty", width=11, total=True),
+                 Col("Controles", "controls", "int", width=11, total=True),
+                 Col("Consumo total mes", "total_month", "int", width=15, total=True),
+                 Col("Estado", "estado", width=12)],
+        rows=filas,
+        notes=["Consumo total = (promedio de los meses con datos + margen + controles del examen) × días de cobertura ÷ 30.",
+               "Los exámenes que se remiten a otro laboratorio salen con su producción pero sin consumo.",
+               "Meses sin importación ni exámenes registrados quedan vacíos y no cuentan en el promedio."],
+    )]
+    if plan and plan.get("by_reagent"):
+        reactivos = [x for x in plan["by_reagent"] if x["kits_to_buy"]]
+        if reactivos:
+            hojas.append(Sheet(
+                name="Qué pedir", columns=[
+                    Col("Reactivo", "product_name", width=40), Col("Unidad", "unit", width=10),
+                    Col("Exámenes que lo usan", "exams_txt", width=34),
+                    Col("Demanda del mes", "demand", "qty", width=14),
+                    Col("Stock útil", "useful_stock", "qty", width=12),
+                    Col("En bacteriólogos", "holders_stock", "qty", width=14),
+                    Col("Ya pedido", "pending", "qty", width=12),
+                    Col("Rend. por kit", "per_kit", "qty", width=12),
+                    Col("Kits a comprar", "kits_to_buy", "int", width=14, total=True),
+                    Col("Valor estimado", "purchase_value", "money", width=16, total=True),
+                ], rows=[{**x, "exams_txt": ", ".join(x["exams"])} for x in reactivos],
+                notes=[
+                    "Esta hoja resume los reactivos que necesitan reposición según el portafolio.",
+                    "Solo aparecen reactivos con kits a comprar > 0 (los que tienen stock suficiente se omiten).",
+                    "El valor estimado usa el costo promedio ponderado actual del reactivo.",
+                    "Para el detalle completo por examen, descarga el plan de compras desde esa página.",
+                ],
+            ))
+        s = plan["summary"]
+        hojas.append(Sheet(
+            name="Resumen", columns=[Col("Concepto", "concepto", width=40), Col("Valor", "valor", width=20)],
+            rows=[
+                {"concepto": "Total de exámenes en el portafolio", "valor": s["exams"]},
+                {"concepto": "Exámenes que se remiten", "valor": s["referred"]},
+                {"concepto": "Exámenes sin receta (no se puede calcular)", "valor": s["no_recipe"]},
+                {"concepto": "Exámenes sin rendimiento del reactivo", "valor": s["no_yield"]},
+                {"concepto": "Exámenes sin datos de producción", "valor": s["no_data"]},
+                {"concepto": "Reactivos con stock suficiente", "valor": s["enough"]},
+                {"concepto": "Reactivos a comprar", "valor": s["to_buy"]},
+                {"concepto": "Reactivos URGENTES (< 15 días de cobertura)", "valor": s["urgent"]},
+                {"concepto": "Total de reactivos distintos a pedir", "valor": s["reagents_to_buy"]},
+                {"concepto": "Valor estimado total de la compra", "valor": f"${s['purchase_value']:,.0f}"},
+            ],
+            notes=[
+                "Este resumen se calcula a partir del portafolio y el stock actual del laboratorio.",
+                "Los exámenes sin receta o sin rendimiento necesitan completarse para incluirlos en el pedido.",
+            ],
+        ))
     return Report(
         title=f"PORTAFOLIO — pedido de {data['label']}",
         filename=f"portafolio_{data['period']}.xlsx",
         filters=[f"Mes destino: {data['label']}", _reglas(data)],
-        sheets=[Sheet(
-            name="PORTAFOLIO", group_by="section", group_label=lambda s: s or "Sin sección",
-            columns=[Col("CUPS", "cups", width=11), Col("Examen", "name", width=46), *meses,
-                     Col("Suma de los meses", "sum_5_months", "int", width=12, total=True),
-                     Col("Promedio", "avg_3_months", "qty", width=13, total=True),
-                     Col(f"+{data['parameters']['safety_percent']} %", "additional_20", "qty", width=11, total=True),
-                     Col("Controles", "controls", "int", width=11, total=True),
-                     Col("Consumo total mes", "total_month", "int", width=15, total=True),
-                     Col("Estado", "estado", width=12)],
-            rows=filas,
-            notes=["Consumo total = (promedio de los meses con datos + margen + controles del examen) × días de cobertura ÷ 30.",
-                   "Los exámenes que se remiten a otro laboratorio salen con su producción pero sin consumo.",
-                   "Meses sin importación ni exámenes registrados quedan vacíos y no cuentan en el promedio."],
-        )],
+        sheets=hojas,
     )
 
 

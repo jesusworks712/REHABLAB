@@ -329,16 +329,48 @@ export default function DashboardPage() {
           to: '/alertas?nivel=critical',
           action: 'Ver alertas',
         },
-    {
-      key: 'valor',
-      label: 'Valor del inventario',
-      value: formatCOP(k?.inventory_value),
-      detail: `${formatNumber(products.data?.total ?? 0)} reactivos activos, a costo promedio`,
-      tone: 'neutral',
-      to: '/productos',
-      action: 'Ver inventario',
-    },
+    permissions.approveOrders(role)
+      ? (() => {
+          const p = d?.pending;
+          const po = p?.purchase_orders ?? 0;
+          const tr = p?.transfers ?? 0;
+          const rq = p?.requests ?? 0;
+          const total = po + tr + rq;
+          const parts: string[] = [];
+          if (po) parts.push(`${po} pedido${po > 1 ? 's' : ''}`);
+          if (tr) parts.push(`${tr} traslado${tr > 1 ? 's' : ''}`);
+          if (rq) parts.push(`${rq} solicitud${rq > 1 ? 'es' : ''}`);
+          return {
+            key: 'pendientes',
+            label: 'Pendientes por aprobar',
+            value: formatNumber(total),
+            detail: total ? parts.join(', ') : 'Todo al día',
+            tone: total ? 'urgent' : 'clear',
+            to: po ? '/pedidos?status=pendiente_aprobacion' : tr ? '/inventario/traslados?status=pendiente' : '/bodega/solicitudes?status=pendiente',
+            action: po ? 'Ver pedidos' : 'Ver pendientes',
+          } as AttentionItem;
+        })()
+      : {
+          key: 'valor',
+          label: 'Valor del inventario',
+          value: formatCOP(k?.inventory_value),
+          detail: `${formatNumber(products.data?.total ?? 0)} reactivos activos, a costo promedio`,
+          tone: 'neutral' as const,
+          to: '/productos',
+          action: 'Ver inventario',
+        },
   ];
+  const mr = d?.pending?.missing_recipes ?? 0;
+  if (mr > 0 && (role === 'admin' || role === 'coordinador'))
+    attention.push({
+      key: 'recetas',
+      label: 'Exámenes sin receta',
+      value: formatNumber(mr),
+      detail: 'No se pueden incluir en el plan de compras ni en la estadística de pedido',
+      tone: 'urgent',
+      to: '/produccion/cups?revisar=0',
+      action: 'Configurar recetas',
+    });
 
   const quickAccess = [
     { to: '/productos', title: 'Inventario', description: 'Reactivos, lotes y existencias', icon: Package, color: 'blue' as const, show: permissions.viewInventory(role) },

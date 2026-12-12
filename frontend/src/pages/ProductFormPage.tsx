@@ -193,7 +193,7 @@ export default function ProductFormPage() {
     } catch (error) {
       const message = getErrorMessage(error, 'No se pudo guardar el producto');
       // Duplicados: mostrar el error junto al campo correspondiente
-      if (message.includes('SKYLAB')) setErrors((e) => ({ ...e, skylab_code: message }));
+      if (message.includes('referencia')) setErrors((e) => ({ ...e, skylab_code: message }));
       else if (message.includes('código interno')) setErrors((e) => ({ ...e, internal_code: message }));
       else toast.error(message);
     }
@@ -231,11 +231,11 @@ export default function ProductFormPage() {
         <Section title="Identificación">
           <FormField label="Nombre" required className="sm:col-span-2" value={values.name} onChange={set('name')} error={errors.name} />
           <FormField
-            label="Código SKYLAB"
+            label="Código de referencia"
             value={values.skylab_code}
             onChange={set('skylab_code')}
             error={errors.skylab_code}
-            hint="El mismo código que aparece en SKYLAB"
+            hint="Código externo del producto para referencia cruzada"
           />
           <FormField label="Código interno" value={values.internal_code} onChange={set('internal_code')} error={errors.internal_code} />
           <SelectField

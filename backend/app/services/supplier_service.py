@@ -16,7 +16,7 @@ from app.models.lab import IncidentType
 from app.models.lot import Lot
 from app.models.product import MeasurementUnit, Product
 from app.models.purchase import PurchaseOrder, PurchaseOrderItem
-from app.models.supplier import Supplier, SupplierIncident, SupplierProduct
+from app.models.supplier import IncidentEvidence, Supplier, SupplierIncident, SupplierProduct
 from app.models.user import User
 from app.schemas.common import Page
 from app.schemas.supplier import (
@@ -43,7 +43,7 @@ PESO_SEVERIDAD = {"baja": 0.25, "media": 0.5, "alta": 1.0, "critica": 2.0}
 TIPOS_INCIDENTE = {
     "entrega_tardia": "entrega tardía", "producto_danado": "producto dañado",
     "cantidad_incorrecta": "cantidad incorrecta", "producto_vencido": "producto vencido", "otro": "otro",
-    # Criterios de evaluación (migración 006; tipo Oportunidad / Calidad como en SKYLAB)
+    # Criterios de evaluación (migración 006; tipo Oportunidad / Calidad)
     "oportunidad_entrega": "oportunidad: cumplimiento de entrega",
     "cantidad_entrega": "oportunidad: cumplimiento de cantidad",
     "mantenimiento_preventivo": "oportunidad: mantenimiento",
@@ -195,6 +195,23 @@ async def listar_incidentes(db: AsyncSession, supplier_id: int | None = None, in
         query = query.where(SupplierIncident.id == incident_id)
     rows = (await db.execute(query)).all()
     nombres = await _nombres(db, {i.reported_by for i, *_ in rows} | {i.resolved_by for i, *_ in rows})
+    inc_ids = [i.id for i, *_ in rows]
+    ev_counts: dict[int, int] = {}
+    ev_files: dict[int, list[dict]] = {}
+    if inc_ids:
+        ev_rows = (await db.execute(
+            select(IncidentEvidence.id, IncidentEvidence.incident_id, IncidentEvidence.file_name,
+                   IncidentEvidence.content_type, IncidentEvidence.size_bytes, IncidentEvidence.caption,
+                   IncidentEvidence.uploaded_at)
+            .where(IncidentEvidence.incident_id.in_(inc_ids))
+            .order_by(IncidentEvidence.uploaded_at)
+        )).all()
+        for e in ev_rows:
+            ev_counts[e.incident_id] = ev_counts.get(e.incident_id, 0) + 1
+            ev_files.setdefault(e.incident_id, []).append({
+                "id": e.id, "file_name": e.file_name, "content_type": e.content_type,
+                "size_bytes": e.size_bytes, "caption": e.caption, "uploaded_at": e.uploaded_at,
+            })
     return [
         IncidentRead(
             id=i.id, supplier_id=i.supplier_id, supplier_name=sname, order_id=i.order_id, order_number=onum,
@@ -205,7 +222,8 @@ async def listar_incidentes(db: AsyncSession, supplier_id: int | None = None, in
             description=i.description, evidence=i.evidence, corrective_action=i.corrective_action,
             due_date=i.due_date, responsible=i.responsible, resolution=i.resolution, resolved_at=i.resolved_at,
             resolved_by_name=nombres.get(i.resolved_by), reported_by_name=nombres.get(i.reported_by),
-            created_at=i.created_at,
+            created_at=i.created_at, evidence_count=ev_counts.get(i.id, 0),
+            evidence_files=ev_files.get(i.id, []),
         )
         for i, sname, onum, lnum, t in rows
     ]
@@ -380,7 +398,7 @@ ORDEN_CATEGORIAS = {"Oportunidad": 0, "Calidad": 1, "Ninguno": 2}
 
 
 async def tipos_incidente(db: AsyncSession) -> list[IncidentTypeGroup]:
-    """Catálogo SKYLAB activo agrupado por categoría (Oportunidad, Calidad, Ninguno)."""
+    """Catálogo de incidentes activo agrupado por categoría (Oportunidad, Calidad, Ninguno)."""
     tipos = (await db.execute(
         select(IncidentType).where(IncidentType.is_active.is_(True)).order_by(IncidentType.code)
     )).scalars().all()
@@ -396,7 +414,7 @@ async def registrar_incidente(
     supplier = await _get(db, supplier_id)
     tipo = await db.get(IncidentType, data.incident_type_id)
     if tipo is None or not tipo.is_active:
-        raise BusinessRuleError("El tipo de incidente no existe en el catálogo de SKYLAB")
+        raise BusinessRuleError("El tipo de incidente no existe en el catálogo")
     if tipo.category == "Ninguno":
         raise BusinessRuleError(f"{tipo.code} («{tipo.sub_criterion}») no es un incidente: elige un tipo de Oportunidad o Calidad")
     detalle = ""
@@ -420,7 +438,7 @@ async def registrar_incidente(
     actor = await nombre_usuario(db, user_id)
     await registrar_auditoria(
         db, user_id=user_id, action="report_incident", entity_type="supplier", entity_id=supplier_id,
-        new_values={"incident_id": incident.id, "codigo_skylab": tipo.code, **data.model_dump(mode="json")},
+        new_values={"incident_id": incident.id, "codigo_incidente": tipo.code, **data.model_dump(mode="json")},
         description=f"{actor} registró un incidente {tipo.code} ({tipo.category}: {tipo.sub_criterion}) "
                     f"(severidad {SEVERIDADES[data.severity]}) con el proveedor {supplier.business_name}{detalle}: "
                     f"{data.description[:200]}",
@@ -473,3 +491,68 @@ async def actualizar_incidente(
             **({"event_type": "resolucion", "target_user_id": incident.reported_by} if resuelto_ahora else {}),
         )
     return (await listar_incidentes(db, incident_id=incident_id))[0]
+
+
+# --- Evidencia de incidentes (fotos/archivos, migración 019) ---
+
+_EVIDENCE_TYPES = {"application/pdf": ".pdf", "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}
+_MAX_EVIDENCE_BYTES = 10 * 1024 * 1024
+
+
+async def _get_incident(db: AsyncSession, supplier_id: int, incident_id: int) -> SupplierIncident:
+    inc = await db.get(SupplierIncident, incident_id)
+    if inc is None or inc.supplier_id != supplier_id:
+        raise NotFoundError("Incidente no encontrado")
+    return inc
+
+
+async def subir_evidencia(db: AsyncSession, supplier_id: int, incident_id: int, *, content: bytes,
+                          file_name: str, content_type: str | None, caption: str | None,
+                          user_id: uuid.UUID) -> dict:
+    inc = await _get_incident(db, supplier_id, incident_id)
+    tipo = (content_type or "").split(";")[0].strip().lower()
+    if tipo not in _EVIDENCE_TYPES:
+        raise BusinessRuleError("Suba la evidencia en PDF o como foto (JPG, PNG o WEBP)")
+    if not content:
+        raise BusinessRuleError("El archivo está vacío")
+    if len(content) > _MAX_EVIDENCE_BYTES:
+        raise BusinessRuleError("El archivo pesa más de 10 MB")
+    nombre = (file_name or f"evidencia{_EVIDENCE_TYPES[tipo]}").replace("\\", "/").split("/")[-1][:255]
+    ev = IncidentEvidence(
+        incident_id=incident_id, file_name=nombre, content_type=tipo, size_bytes=len(content),
+        content=content, caption=(caption or "").strip() or None, uploaded_by=user_id,
+    )
+    db.add(ev)
+    await db.flush()
+    supplier = await db.get(Supplier, supplier_id)
+    actor = await nombre_usuario(db, user_id)
+    await registrar_auditoria(
+        db, user_id=user_id, action="upload", entity_type="supplier", entity_id=supplier_id,
+        new_values={"incident_id": incident_id, "archivo": nombre, "bytes": len(content)},
+        description=f"{actor} adjuntó evidencia «{nombre}» al incidente #{incident_id} de {supplier.business_name}",
+    )
+    return {"id": ev.id, "incident_id": incident_id, "file_name": nombre, "content_type": tipo,
+            "size_bytes": len(content), "caption": ev.caption, "uploaded_by": actor, "uploaded_at": ev.uploaded_at}
+
+
+async def listar_evidencia(db: AsyncSession, supplier_id: int, incident_id: int) -> list[dict]:
+    await _get_incident(db, supplier_id, incident_id)
+    rows = list((await db.scalars(
+        select(IncidentEvidence).where(IncidentEvidence.incident_id == incident_id)
+        .order_by(IncidentEvidence.uploaded_at)
+    )).all())
+    uids = {e.uploaded_by for e in rows}
+    nombres = dict((await db.execute(select(User.id, User.full_name).where(User.id.in_(uids)))).all()) if uids else {}
+    return [{"id": e.id, "incident_id": e.incident_id, "file_name": e.file_name, "content_type": e.content_type,
+             "size_bytes": e.size_bytes, "caption": e.caption, "uploaded_by": nombres.get(e.uploaded_by),
+             "uploaded_at": e.uploaded_at} for e in rows]
+
+
+async def descargar_evidencia(db: AsyncSession, supplier_id: int, incident_id: int,
+                              evidence_id: int) -> tuple[bytes, str, str]:
+    await _get_incident(db, supplier_id, incident_id)
+    ev = await db.get(IncidentEvidence, evidence_id)
+    if ev is None or ev.incident_id != incident_id:
+        raise NotFoundError("Evidencia no encontrada")
+    content = await db.scalar(select(IncidentEvidence.content).where(IncidentEvidence.id == ev.id))
+    return content, ev.content_type, ev.file_name

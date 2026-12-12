@@ -268,25 +268,25 @@ export default function RecipeEditorPage() {
             </tfoot>
           </table>
         </div>
-        <div className="flex flex-wrap items-end gap-3 border-t border-slate-200 p-4">
-          <div className="w-full max-w-md">
-            <Combobox
-              label="Agregar insumo"
-              value={picking}
-              onChange={addRow}
-              options={options}
-              placeholder={products.isLoading ? 'Cargando productos…' : 'Busca por nombre o código'}
-            />
-          </div>
-          <p className="flex items-center gap-1 pb-2 text-xs text-slate-500">
-            <Plus className="h-3.5 w-3.5" aria-hidden /> Al escogerlo se agrega a la tabla; escribe la cantidad y guarda.
-          </p>
-        </div>
         {removed.length > 0 && (
           <p className="border-t border-slate-200 px-4 py-2 text-xs text-danger-700">
             Se quitarán al guardar: {removed.map((i) => i.product_name).join(', ')} · Cantidades guardadas: {removed.map((i) => formatNumber(i.quantity_per_test)).join(', ')}
           </p>
         )}
+      </div>
+      <div className="card flex flex-wrap items-end gap-3 p-4">
+        <div className="w-full max-w-md">
+          <Combobox
+            label="Agregar insumo"
+            value={picking}
+            onChange={addRow}
+            options={options}
+            placeholder={products.isLoading ? 'Cargando productos…' : 'Busca por nombre o código'}
+          />
+        </div>
+        <p className="flex items-center gap-1 pb-2 text-xs text-slate-500">
+          <Plus className="h-3.5 w-3.5" aria-hidden /> Al escogerlo se agrega a la tabla; escribe la cantidad y guarda.
+        </p>
       </div>
     </div>
   );

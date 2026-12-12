@@ -56,7 +56,7 @@ export default function LoginPage() {
             Cuánto cuesta cada examen, qué se está por vencer y qué hay que pedir.
           </p>
           <p className="mt-3 text-sm text-white/70">
-            Costeo, rentabilidad por contrato y reportes gerenciales. Complementa a SKYLAB.
+            Costeo, rentabilidad por contrato y reportes gerenciales.
           </p>
         </div>
         <p className="text-xs text-white/60">Rehabilitar Laboratorio Clínico S.A.S. · Popayán</p>

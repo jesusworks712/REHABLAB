@@ -218,6 +218,14 @@ export interface LotInput {
   notes: string | null;
 }
 
+export interface LotUpdate {
+  supplier_id?: number | null;
+  unit_cost?: number | null;
+  purchase_price?: number | null;
+  invoice_number?: string | null;
+  notes?: string | null;
+}
+
 // --- Inventario ---
 export type MovementType = 'entrada' | 'salida' | 'ajuste_entrada' | 'ajuste_salida' | 'devolucion' | 'traslado_salida' | 'traslado_entrada';
 
@@ -247,6 +255,10 @@ export interface KardexEntry {
   reason: string | null;
   performed_by: string | null;
   movement_date: string;
+  warehouse_name: string | null;
+  supplier_name: string | null;
+  section_name: string | null;
+  lot_expiry_date: string | null;
 }
 
 export interface KardexParams {
@@ -675,6 +687,13 @@ export interface CostDistribution {
   overhead_pct: number;
 }
 
+export interface PendingActions {
+  purchase_orders: number;
+  transfers: number;
+  requests: number;
+  missing_recipes: number;
+}
+
 export interface DashboardOverview {
   kpis: ManagementKPIs;
   profit_by_contract: ContractProfit[];
@@ -686,6 +705,7 @@ export interface DashboardOverview {
   expiring_value_90d: number;
   /** Valor de los lotes ya vencidos sin descartar */
   expired_value: number;
+  pending: PendingActions;
 }
 
 // --- Paginación ---

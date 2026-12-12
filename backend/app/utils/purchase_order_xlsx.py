@@ -55,8 +55,11 @@ def build_purchase_order_xlsx(order: OrderDetail, lab_name: str) -> bytes:
         if span > 1:
             ws.merge_cells(start_row=row, start_column=col + 1, end_row=row, end_column=col + span)
 
-    # Encabezado
+    # Encabezado con código de formato de calidad (AD-LAB-FP-25 v2, Resolución 3100/2019)
     merged(f"{APP_NAME} — {lab_name}", Font(size=16, bold=True, color=PRIMARY_DARK), height=26)
+    ws.cell(row=row - 1, column=ncols).value = "AD-LAB-FP-25 v2"
+    ws.cell(row=row - 1, column=ncols).font = Font(size=8, color=GRAY)
+    ws.cell(row=row - 1, column=ncols).alignment = Alignment(horizontal="right", vertical="center")
     merged("Popayán, Cauca · Colombia", Font(size=9, color=GRAY))
     row += 1
     merged(f"ORDEN DE COMPRA No. {order.order_number}", Font(size=14, bold=True, color="FFFFFF"),
@@ -127,16 +130,22 @@ def build_purchase_order_xlsx(order: OrderDetail, lab_name: str) -> bytes:
     # Notas
     merged("Notas del pedido", Font(bold=True, size=10))
     merged(order.notes or "Sin observaciones.", Font(size=10), height=max(18, 15 * (1 + len(order.notes or "") // 95)))
-    merged("Cantidades en la unidad de medida indicada. Favor incluir número de lote, fecha de vencimiento y "
-           "certificado de análisis con cada entrega, y facturar a nombre de " + lab_name + ".",
-           Font(size=9, italic=True, color=GRAY), height=28)
+    merged("Recepción técnica: verificar cantidad, número de lote, fecha de vencimiento, registro INVIMA, "
+           "temperatura de llegada (reactivos refrigerados), estado del empaque y certificado de análisis. "
+           "Facturar a nombre de " + lab_name + ".",
+           Font(size=9, italic=True, color=GRAY), height=36)
     row += 3
 
-    # Firmas
-    for col_ini, col_fin, titulo, nombre in ((1, 3, "Solicitado por", order.requested_by_name),
-                                              (5, 7, "Aprobado por", order.approved_by_name)):
+    # Firmas: Solicitado (bacteriólogo/Jair) — Aprobado (coordinación) — Revisado (calidad/administración)
+    firma_top = Side(style="thin", color="334155")
+    firmas = [
+        (1, 2, "Solicitado por", order.requested_by_name),
+        (3, 5, "Aprobado por", order.approved_by_name),
+        (6, 7, "Revisado por", None),
+    ]
+    for col_ini, col_fin, titulo, nombre in firmas:
         for c in range(col_ini, col_fin + 1):
-            ws.cell(row=row, column=c).border = Border(top=Side(style="thin", color="334155"))
+            ws.cell(row=row, column=c).border = Border(top=firma_top)
         ws.merge_cells(start_row=row, start_column=col_ini, end_row=row, end_column=col_fin)
         ws.cell(row=row, column=col_ini, value=nombre or "").alignment = Alignment(horizontal="center")
         ws.merge_cells(start_row=row + 1, start_column=col_ini, end_row=row + 1, end_column=col_fin)

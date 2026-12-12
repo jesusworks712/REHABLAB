@@ -27,6 +27,7 @@ const KIND: Record<SupplyNotice['kind'], { label: string; tone: BadgeTone }> = {
   por_agotarse: { label: 'Se está acabando', tone: 'warning' },
   faltante: { label: 'Hace falta pedir', tone: 'danger' },
   factura: { label: 'Factura recibida', tone: 'info' },
+  pedido_aprobacion: { label: 'Pedido por aprobar', tone: 'info' },
   otro: { label: 'Aviso', tone: 'neutral' },
 };
 const DESTINO: Record<string, string> = {

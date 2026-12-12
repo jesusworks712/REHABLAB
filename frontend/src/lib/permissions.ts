@@ -19,6 +19,7 @@ export const permissions = {
   viewInventory: staff,
   // Productos y lotes: CRUD admin y coordinador; los demás los ven
   editProducts: can('admin', 'coordinador'),
+  quickEditProducts: can('admin', 'coordinador', 'auxiliar'),
   deleteProducts: can('admin', 'coordinador'),
   bulkImport: can('admin', 'coordinador'),
   /** Entradas de inventario (lote nuevo o sobre uno existente) */
@@ -31,6 +32,7 @@ export const permissions = {
   adjustCount: can('admin', 'coordinador'),
   manageAlerts: can('admin', 'coordinador', 'compras', 'auxiliar'),
   editCosting: can('admin', 'coordinador'),
+  editRecipes: can('admin', 'coordinador', 'auxiliar'),
   viewOverhead: can('admin', 'coordinador', 'gerencia', 'auditor'),
   /** Márgenes, rentabilidad por EPS y tendencias financieras */
   viewFinance: can('admin', 'coordinador', 'gerencia', 'auditor'),
@@ -83,10 +85,10 @@ export const permissions = {
   editOrders: can('admin', 'coordinador', 'compras', 'estadistica', 'auxiliar'),
   approveOrders: can('admin', 'coordinador'),
   receiveOrders: can('admin', 'coordinador', 'auxiliar'),
-  // Pedido por sección (migración 016): bacteriólogo crea, coordinador revisa, estadística consolida
+  // Pedido por sección (migración 016): bacteriólogo crea, bodega revisa, estadística consolida
   viewSectionOrders: can('admin', 'coordinador', 'bacteriologo', 'auxiliar', 'estadistica', 'compras', 'gerencia', 'auditor'),
   createSectionOrder: can('admin', 'coordinador', 'bacteriologo'),
-  reviewSectionOrder: can('admin', 'coordinador'),
+  reviewSectionOrder: can('admin', 'coordinador', 'auxiliar'),
   consolidateSectionOrder: can('admin', 'coordinador', 'estadistica'),
   // Reactivovigilancia (migración 016)
   viewVigilance: can('admin', 'coordinador', 'bacteriologo', 'auxiliar', 'gerencia', 'auditor'),

@@ -151,7 +151,7 @@ export default function App() {
           <Route path="procedimientos/nuevo" element={only(p.editCosting, <ProcedureFormPage key="nuevo" />)} />
           <Route path="procedimientos/:id" element={only(p.viewInventory, <ProcedureDetailPage />)} />
           <Route path="procedimientos/:id/editar" element={only(p.editCosting, <ProcedureFormPage key="editar" />)} />
-          <Route path="procedimientos/:id/receta" element={only(p.editCosting, <RecipeEditorPage />)} />
+          <Route path="procedimientos/:id/receta" element={only(p.editRecipes, <RecipeEditorPage />)} />
           <Route path="costos-indirectos" element={only(p.viewOverhead, <OverheadCostsPage />)} />
           <Route path="contratos" element={only(p.viewContracts, <ContractListPage />)} />
           <Route path="contratos/nuevo" element={only(p.editContracts, <ContractFormPage key="nuevo" />)} />

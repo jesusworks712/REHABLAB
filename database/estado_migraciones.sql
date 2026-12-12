@@ -34,7 +34,10 @@ WITH marcas(n, archivo, aplicada) AS (VALUES
   ('015', '015_bodega_avisos_facturas.sql', to_regclass('supply_notices') IS NOT NULL),
   ('016', '016_respuestas_pilar.sql',
      EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'lab_sections' AND column_name = 'processed_in_lab')),
-  ('017', '017_warehouse_kardex_draft.sql', to_regclass('warehouse_kardex_drafts') IS NOT NULL)
+  ('017', '017_warehouse_kardex_draft.sql', to_regclass('warehouse_kardex_drafts') IS NOT NULL),
+  ('018', '018_movimientos_detallados.sql',
+     EXISTS (SELECT 1 FROM information_schema.view_column_usage WHERE view_schema = current_schema() AND view_name = 'vw_kardex' AND column_name = 'business_name')),
+  ('019', '019_incident_evidence.sql', to_regclass('incident_evidence') IS NOT NULL)
 )
 SELECT n AS "N.º", archivo AS "Migración", CASE WHEN aplicada THEN 'aplicada' ELSE 'FALTA' END AS "Estado"
 FROM marcas ORDER BY n;

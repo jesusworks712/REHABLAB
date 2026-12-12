@@ -3,7 +3,7 @@
 from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import ROLES_ELIMINAR, ROLES_ESCRITURA_CATALOGO, get_current_user, require_roles
+from app.api.deps import ROLES_EDITAR_PRODUCTO, ROLES_ELIMINAR, ROLES_ESCRITURA_CATALOGO, get_current_user, require_roles
 from app.core.database import get_db
 from app.models.user import User
 from app.schemas.catalog import LabSectionRead
@@ -17,7 +17,7 @@ router = APIRouter(dependencies=[Depends(get_current_user)])
 @router.get("/", response_model=Page[ProductListItem])
 async def list_products(
     db: AsyncSession = Depends(get_db),
-    search: str | None = Query(None, max_length=100, description="Nombre, código interno o código SKYLAB"),
+    search: str | None = Query(None, max_length=100, description="Nombre, código interno o código de referencia"),
     section_id: int | None = None,
     is_active: bool = True,
     page: int = Query(1, ge=1),
@@ -60,7 +60,7 @@ async def update_product(
     product_id: int,
     data: ProductWrite,
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(require_roles(*ROLES_ESCRITURA_CATALOGO)),
+    user: User = Depends(require_roles(*ROLES_EDITAR_PRODUCTO)),
 ):
     """Actualizar un producto."""
     return await product_service.actualizar_producto(db, product_id, data, user.id)

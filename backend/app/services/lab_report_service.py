@@ -57,11 +57,11 @@ async def _stock_al(db: AsyncSession, corte: date) -> dict[int, tuple[float, flo
     return {pid: (_f(q), _f(v)) for pid, q, v in rows}
 
 
-SIN_CODIGO = "Sin código SKYLAB"
+SIN_CODIGO = "Sin código (anteriores)"
 
 
 async def _incidentes_fpi(db: AsyncSession, inicio: date, fin: date, proveedores_compra: dict[str, str | None]) -> dict:
-    """Incidentes del mes con su código SKYLAB: detalle, conteo por categoría y por código, y la
+    """Incidentes del mes con su código de incidente: detalle, conteo por categoría y por código, y la
     evaluación de cada proveedor (PROV0000 si tuvo compras y ningún incidente)."""
     rows = (await db.execute(
         select(SupplierIncident, Supplier.business_name, Supplier.nit, PurchaseOrder.order_number, IncidentType)
@@ -92,7 +92,7 @@ async def _incidentes_fpi(db: AsyncSession, inicio: date, fin: date, proveedores
                   for t in catalogo]
     if conteo[SIN_CODIGO]:
         por_codigo.append({"code": SIN_CODIGO, "category": "Sin clasificar",
-                           "sub_criterion": "Incidentes anteriores al catálogo SKYLAB", "count": conteo[SIN_CODIGO]})
+                           "sub_criterion": "Incidentes anteriores al catálogo actual", "count": conteo[SIN_CODIGO]})
     por_categoria = {c: sum(1 for d in detalle if d["category"] == c) for c in ("Oportunidad", "Calidad")}
     if conteo[SIN_CODIGO]:
         por_categoria["Sin clasificar"] = conteo[SIN_CODIGO]
@@ -256,20 +256,20 @@ async def fpi_excel(db: AsyncSession, year: int, month: int) -> Report:
             ], rows=d["inventory"]),
             Sheet(name="Incidentes", group_by="category", columns=[
                 Col("Fecha", "date", "datetime", width=16), Col("Proveedor", "supplier", width=30), Col("NIT", "nit", width=14),
-                Col("Código SKYLAB", "code", width=14), Col("Sub criterio", "sub_criterion", width=48),
+                Col("Código", "code", width=14), Col("Sub criterio", "sub_criterion", width=48),
                 Col("Severidad", "severity", width=10), Col("Pedido", "order_number", width=14),
                 Col("Descripción", "description", width=50), Col("Estado", "status", width=10),
             ], rows=d["incidents"], summary=[(f"Incidentes de {c}", n, "int") for c, n in d["incidents_by_category"].items()],
                 empty_message="No se registraron incidentes de proveedores en el período."),
             Sheet(name="Incidentes por código", group_by="category", columns=[
-                Col("Código SKYLAB", "code", width=14), Col("Sub criterio", "sub_criterion", width=70),
+                Col("Código", "code", width=14), Col("Sub criterio", "sub_criterion", width=70),
                 Col("Incidentes", "count", "int", total=True),
             ], rows=d["incidents_by_code"]),
             Sheet(name="Evaluación proveedores", columns=[
                 Col("Proveedor", "supplier", width=36), Col("NIT", "nit", width=14),
                 Col("Oportunidad", "oportunidad", "int", total=True), Col("Calidad", "calidad", "int", total=True),
                 Col("Sin código", "otros", "int", total=True), Col("Total", "total", "int", total=True),
-                Col("Códigos SKYLAB", "codes", width=40),
+                Col("Códigos incidente", "codes", width=40),
             ], rows=d["supplier_evaluation"], notes=[
                 "Proveedores con compras o incidentes en el período. Sin incidentes = PROV0000 (No presenta incidentes)."
             ]),

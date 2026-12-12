@@ -141,12 +141,15 @@ def generar_acta_pdf(data: dict) -> bytes:
     ]))
 
     firmas = Table(
-        [["", "", ""], ["Coordinadora del laboratorio", "", "Bacteriólogo(a) responsable"], ["Nombre y firma", "", "Nombre y firma"]],
-        colWidths=[9 * cm, 4 * cm, 9 * cm], rowHeights=[1.6 * cm, None, None],
+        [["", "", "", "", ""],
+         ["Coordinadora del laboratorio", "", "Bacteriólogo(a) responsable", "", "Calidad / Auditoría"],
+         ["Nombre y firma", "", "Nombre y firma", "", "Nombre y firma"]],
+        colWidths=[7 * cm, 1.5 * cm, 7 * cm, 1.5 * cm, 7 * cm], rowHeights=[1.6 * cm, None, None],
     )
     firmas.setStyle(TableStyle([
         ("LINEBELOW", (0, 0), (0, 0), 0.8, colors.black),
         ("LINEBELOW", (2, 0), (2, 0), 0.8, colors.black),
+        ("LINEBELOW", (4, 0), (4, 0), 0.8, colors.black),
         ("ALIGN", (0, 0), (-1, -1), "CENTER"),
         ("FONT", (0, 1), (-1, 1), "Helvetica-Bold", 9),
         ("FONT", (0, 2), (-1, 2), "Helvetica", 8),

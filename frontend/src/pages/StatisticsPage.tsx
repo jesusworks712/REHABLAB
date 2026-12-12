@@ -275,7 +275,7 @@ export default function StatisticsPage({ orderMode = false }: Props) {
                         <input
                           className="input px-2 py-1 text-xs"
                           aria-label={`Notas de ${r.product_name}`}
-                          maxLength={300}
+                          maxLength={1000}
                           value={notes[r.product_id] ?? ''}
                           onChange={(e) => setNotes((prev) => ({ ...prev, [r.product_id]: e.target.value }))}
                         />

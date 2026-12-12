@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import (
     ROLES_AUDITORIA, ROLES_FINANZAS, ROLES_HISTORIAL_EXAMENES, ROLES_REPORTES, ROLES_REPORTES_COMPRAS,
-    ROLES_VER_AUDITORIA, get_current_user, require_roles,
+    ROLES_VER_AUDITORIA, ROLES_VER_PRODUCCION, get_current_user, require_roles,
 )
 from app.core.database import get_db
 from app.models.user import User
@@ -147,7 +147,7 @@ async def production(
     contract_id: int | None = None,
     format: Salida = "json",
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(reportes),
+    user: User = Depends(require_roles(*ROLES_VER_PRODUCCION)),
 ):
     """Producción por procedimiento: cantidad, costo, ingreso (cantidad × tarifa) y margen."""
     data = await management_report_service.produccion_datos(db, start_date, end_date, procedure_id, contract_id)

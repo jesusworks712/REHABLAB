@@ -217,6 +217,57 @@ async def _crear_de_bacteriologo(db: AsyncSession, holder_id: uuid.UUID, fecha: 
     return await obtener(db, conteo.id)
 
 
+async def editar(db: AsyncSession, count_id: int, fecha: date | None, notas: str | None, user_id: uuid.UUID) -> dict:
+    """Edita fecha y/o observaciones de un conteo en proceso."""
+    conteo = await _obtener(db, count_id, bloquear=True)
+    if conteo.status != "en_proceso":
+        raise BusinessRuleError("No se puede editar un conteo finalizado")
+    cambios: dict = {}
+    old: dict = {}
+    if fecha is not None and fecha != conteo.performed_date:
+        if fecha > hoy_bogota():
+            raise BusinessRuleError("La fecha del conteo no puede ser futura")
+        await verificar_periodo_abierto(db, fecha, "editar conteos físicos")
+        old["performed_date"] = conteo.performed_date.isoformat()
+        conteo.performed_date = fecha
+        cambios["performed_date"] = fecha.isoformat()
+    if notas is not None:
+        notas_limpias = notas.strip() or None
+        if notas_limpias != conteo.notes:
+            old["notes"] = conteo.notes
+            conteo.notes = notas_limpias
+            cambios["notes"] = notas_limpias
+    if not cambios:
+        return await obtener(db, count_id)
+    await db.flush()
+    await registrar_auditoria(
+        db, user_id=user_id, action="update", entity_type="physical_count", entity_id=count_id,
+        old_values=old, new_values=cambios,
+        description=f"{await nombre_usuario(db, user_id)} editó «{conteo.name}»: {', '.join(cambios.keys())}.",
+    )
+    return await obtener(db, count_id)
+
+
+async def eliminar(db: AsyncSession, count_id: int, user_id: uuid.UUID) -> None:
+    """Elimina un conteo en proceso. No se pueden eliminar conteos finalizados."""
+    conteo = await _obtener(db, count_id, bloquear=True)
+    if conteo.status != "en_proceso":
+        raise BusinessRuleError("No se puede eliminar un conteo finalizado: es un acta oficial")
+    nombre = conteo.name
+    n_items = len(conteo.items)
+    for item in conteo.items:
+        await db.delete(item)
+    await db.delete(conteo)
+    await db.flush()
+    await registrar_auditoria(
+        db, user_id=user_id, action="delete", entity_type="physical_count", entity_id=count_id,
+        old_values={"name": nombre, "warehouse_id": conteo.warehouse_id,
+                    "performed_date": conteo.performed_date.isoformat() if conteo.performed_date else None,
+                    "items": n_items},
+        description=f"{await nombre_usuario(db, user_id)} eliminó el conteo en proceso «{nombre}» ({n_items} lotes).",
+    )
+
+
 async def guardar(db: AsyncSession, count_id: int, items: list[dict], user_id: uuid.UUID) -> dict:
     """items: [{id, counted_quantity (None = sin contar), notes}]. Solo en conteos en proceso."""
     conteo = await _obtener(db, count_id, bloquear=True)

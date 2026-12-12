@@ -32,12 +32,14 @@ DESTINOS: dict[str, tuple[str, ...]] = {
     "por_agotarse": ("auxiliar",),
     "faltante": ("coordinador", "estadistica"),
     "factura": ("estadistica", "coordinador"),
+    "pedido_aprobacion": ("coordinador",),
 }
 QUIEN_CREA: dict[str, tuple[str, ...]] = {
     "por_agotarse": ("admin", "coordinador", "bacteriologo"),
     "faltante": ("admin", "coordinador", "auxiliar"),
 }
-ETIQUETAS = {"por_agotarse": "se está acabando", "faltante": "hace falta pedir", "factura": "factura recibida", "otro": "aviso"}
+ETIQUETAS = {"por_agotarse": "se está acabando", "faltante": "hace falta pedir", "factura": "factura recibida",
+             "pedido_aprobacion": "pedido pendiente de aprobación", "otro": "aviso"}
 
 
 def _puede_atender(n: SupplyNotice, actor: User) -> bool:
@@ -170,6 +172,17 @@ async def crear_factura(db: AsyncSession, invoice: PurchaseInvoice, order_number
            + (f" del pedido {order_number}" if order_number else "") + (f". Nota: {invoice.notes}" if invoice.notes else "."))
     await _crear(db, kind="factura", message=msg, user_id=user_id, purchase_order_id=invoice.purchase_order_id,
                  invoice_id=invoice.id)
+
+
+async def crear_pedido_aprobacion(db: AsyncSession, order_id: int, order_number: str,
+                                  supplier_name: str, total: float, user_id: uuid.UUID) -> None:
+    """Aviso automático a coordinación cuando alguien envía un pedido a aprobación."""
+    quien = await nombre_usuario(db, user_id)
+    total_fmt = "$" + f"{total:,.0f}".replace(",", ".")
+    msg = (f"{quien} envió a aprobación el pedido {order_number} de {supplier_name}"
+           f" por {total_fmt}. Revisa y aprueba o rechaza desde Pedidos.")
+    await _crear(db, kind="pedido_aprobacion", message=msg, user_id=user_id, priority="importante",
+                 purchase_order_id=order_id)
 
 
 async def _abierto(db: AsyncSession, notice_id: int, actor: User) -> SupplyNotice:

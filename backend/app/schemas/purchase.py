@@ -76,7 +76,7 @@ class ReceiveLine(BaseModel):
 class ReceiveIncident(BaseModel):
     """Incidente detectado al recibir: se registra en la misma transacción, asociado al pedido."""
 
-    incident_type_id: int  # catálogo SKYLAB
+    incident_type_id: int
     severity: Literal["baja", "media", "alta", "critica"] = "media"
     description: str = Field(min_length=5, max_length=4000)
     evidence: str | None = Field(default=None, max_length=4000)

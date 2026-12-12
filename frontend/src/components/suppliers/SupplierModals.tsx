@@ -12,9 +12,9 @@ import { useReportIncident, useResolveIncident, useSupplierProduct } from '@/hoo
 import { getErrorMessage } from '@/lib/errors';
 import { parseDecimal } from '@/lib/forms';
 import { INCIDENT_SEVERITY, incidentTypeLabel } from '@/lib/purchasing';
-import type { IncidentSeverity, SkylabCategory, SupplierIncident, SupplierProduct } from '@/types';
+import type { IncidentCategory, IncidentSeverity, SupplierIncident, SupplierProduct } from '@/types';
 
-import SkylabTypeFields from './SkylabTypeFields';
+import IncidentTypeFields from './IncidentTypeFields';
 
 // --- Registrar incidente -------------------------------------------------------------------------
 
@@ -31,7 +31,7 @@ interface IncidentModalProps {
 
 export function IncidentModal({ open, onClose, supplierId, supplierName, orders = [], lot }: IncidentModalProps) {
   const report = useReportIncident();
-  const [category, setCategory] = useState<SkylabCategory | ''>('');
+  const [category, setCategory] = useState<IncidentCategory | ''>('');
   const [typeId, setTypeId] = useState('');
   const [severity, setSeverity] = useState<IncidentSeverity | ''>('');
   const [description, setDescription] = useState('');
@@ -53,7 +53,7 @@ export function IncidentModal({ open, onClose, supplierId, supplierName, orders 
     e.preventDefault();
     const errs: Record<string, string> = {};
     if (!category) errs.category = 'Elige Oportunidad o Calidad';
-    if (!typeId) errs.type = 'Elige el sub criterio de SKYLAB';
+    if (!typeId) errs.type = 'Elige el sub criterio del incidente';
     if (!severity) errs.severity = 'Elige la severidad';
     if (description.trim().length < 5) errs.description = 'Describe qué pasó (mínimo 5 caracteres)';
     setErrors(errs);
@@ -95,7 +95,7 @@ export function IncidentModal({ open, onClose, supplierId, supplierName, orders 
       }
     >
       <form id="incident-form" onSubmit={submit} noValidate className="grid gap-4 sm:grid-cols-2">
-        <SkylabTypeFields
+        <IncidentTypeFields
           category={category}
           typeId={typeId}
           onCategoryChange={setCategory}

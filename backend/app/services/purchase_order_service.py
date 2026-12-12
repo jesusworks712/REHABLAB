@@ -391,6 +391,10 @@ async def _transicion(
         description=f"{actor} {frases[accion]}",
         **_FLUJO_TRANSICION.get(accion, lambda o: {})(order),
     )
+    if accion == "submit":
+        from app.services.notice_service import crear_pedido_aprobacion
+        await crear_pedido_aprobacion(db, order.id, order.order_number, supplier.business_name,
+                                      float(order.total), user_id)
     return await obtener_pedido(db, order.id)
 
 

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, CheckCircle2, ClipboardCheck, Printer, Save, Scale, TriangleAlert, Wrench } from 'lucide-react';
-import { Link, useParams } from 'react-router-dom';
+import { ArrowLeft, CheckCircle2, ClipboardCheck, Pencil, Printer, Save, Scale, Trash2, TriangleAlert, Wrench } from 'lucide-react';
+import clsx from 'clsx';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 
 import Badge from '@/components/ui/Badge';
@@ -16,7 +17,7 @@ import StatCard from '@/components/ui/StatCard';
 import { useAuth } from '@/hooks/useAuth';
 import { getErrorMessage } from '@/lib/errors';
 import { parseDecimal } from '@/lib/forms';
-import { formatCOP, formatDate, formatDateTime, formatNumber } from '@/lib/format';
+import { formatCOP, formatDate, formatDateTime, formatNumber, todayBogota } from '@/lib/format';
 import { permissions } from '@/lib/permissions';
 import { physicalCountService } from '@/services/labApi';
 import type { PhysicalCount, PhysicalCountItem, PhysicalCountItemInput } from '@/types';
@@ -24,20 +25,29 @@ import type { PhysicalCount, PhysicalCountItem, PhysicalCountItemInput } from '@
 import { COUNT_STATUS } from './PhysicalCountsPage';
 
 type Draft = Record<number, { counted: string; notes: string }>;
+type Filter = 'all' | 'pending' | 'diff';
 
 const toDraft = (c: PhysicalCount): Draft =>
   Object.fromEntries(c.items.map((i) => [i.id, { counted: i.counted_quantity == null ? '' : String(i.counted_quantity), notes: i.notes ?? '' }]));
 
 const signed = (v: number) => (v > 0 ? `+${formatNumber(v)}` : formatNumber(v));
 
+const FILTER_LABELS: Record<Filter, string> = { all: 'Todos', pending: 'Sin contar', diff: 'Con diferencia' };
+
 export default function PhysicalCountDetailPage() {
   const id = Number(useParams().id);
   const qc = useQueryClient();
+  const navigate = useNavigate();
   const { user } = useAuth();
   const canCount = permissions.physicalCount(user?.role);
   const canAdjust = permissions.adjustCount(user?.role);
   const [draft, setDraft] = useState<Draft>({});
+  const [filter, setFilter] = useState<Filter>('all');
   const [confirmFinish, setConfirmFinish] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [editDate, setEditDate] = useState('');
+  const [editNotes, setEditNotes] = useState('');
   const [adjusting, setAdjusting] = useState<PhysicalCountItem | null>(null);
   const [reason, setReason] = useState('');
 
@@ -96,10 +106,29 @@ export default function PhysicalCountDetailPage() {
     },
     onError: (e) => toast.error(getErrorMessage(e)),
   });
+  const editMut = useMutation({
+    mutationFn: (data: { performed_date?: string; notes?: string | null }) => physicalCountService.edit(id, data),
+    onSuccess: ({ data: c }) => {
+      onSaved(c, 'Conteo actualizado');
+      setEditing(false);
+    },
+    onError: (e) => toast.error(getErrorMessage(e)),
+  });
+  const deleteMut = useMutation({
+    mutationFn: () => physicalCountService.delete(id),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['physical-counts'] });
+      toast.success('Conteo eliminado');
+      navigate('/inventario/conteos');
+    },
+    onError: (e) => toast.error(getErrorMessage(e)),
+  });
 
   if (count.isLoading || !data) return <PageSkeleton label="Cargando conteo…" />;
 
   const s = data.summary;
+  const pct = s.items ? Math.round((s.counted / s.items) * 100) : 0;
+
   const liveDiff = (i: PhysicalCountItem): number | null => {
     if (!editable) return i.difference;
     const v = parseDecimal(draft[i.id]?.counted ?? '');
@@ -241,6 +270,16 @@ export default function PhysicalCountDetailPage() {
             </button>
             {editable && (
               <>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => { setEditDate(data.performed_date); setEditNotes(data.notes ?? ''); setEditing(true); }}
+                >
+                  <Pencil className="h-4 w-4" aria-hidden /> Editar
+                </button>
+                <button type="button" className="btn-secondary text-danger-600 hover:bg-danger-50" onClick={() => setConfirmDelete(true)}>
+                  <Trash2 className="h-4 w-4" aria-hidden /> Eliminar
+                </button>
                 <button type="button" className="btn-secondary" disabled={!dirty.length || invalid || save.isPending} onClick={() => save.mutate()}>
                   <Save className="h-4 w-4" aria-hidden /> Guardar{dirty.length ? ` (${dirty.length})` : ''}
                 </button>
@@ -254,6 +293,23 @@ export default function PhysicalCountDetailPage() {
       />
       {invalid && <p className="text-sm text-danger-700">Hay cantidades que no son números válidos o son negativas.</p>}
 
+      {/* Barra de progreso */}
+      {data.status === 'en_proceso' && (
+        <div className="rounded-xl border border-slate-200 bg-white p-4 print:hidden">
+          <div className="mb-1.5 flex items-baseline justify-between text-sm">
+            <span className="font-medium text-slate-700">Progreso del conteo</span>
+            <span className="tabular-nums text-slate-600">{s.counted} de {s.items} lotes · {pct}%</span>
+          </div>
+          <div className="h-3 w-full overflow-hidden rounded-full bg-slate-100">
+            <div
+              className={clsx('h-full rounded-full transition-all', pct === 100 ? 'bg-success-500' : 'bg-accent')}
+              style={{ width: `${pct}%` }}
+            />
+          </div>
+          {s.pending > 0 && <p className="mt-1.5 text-xs text-slate-500">Faltan {s.pending} lotes por contar</p>}
+        </div>
+      )}
+
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard label="Lotes contados" value={`${s.counted} de ${s.items}`} icon={ClipboardCheck} color="blue" detail={s.pending ? `${s.pending} sin contar` : 'Todos contados'} />
         <StatCard label="Con diferencia" value={s.with_difference} icon={Scale} color="slate" detail={s.with_difference ? `${s.adjusted} ajustados` : undefined} />
@@ -262,12 +318,36 @@ export default function PhysicalCountDetailPage() {
       </div>
 
       <DataTable
-        data={data.items}
+        data={data.items.filter((i) => {
+          if (filter === 'pending') return i.counted_quantity == null;
+          if (filter === 'diff') return i.difference != null && Math.abs(i.difference) > 1e-9;
+          return true;
+        })}
         columns={columns}
         rowKey={(i) => i.id}
         pageSize={100}
         searchText={(i) => `${i.product_name} ${i.product_code ?? ''} ${i.lot_number ?? ''}`}
         searchPlaceholder="Buscar producto, código o lote"
+        rowClassName={(i) => (i.counted_quantity == null && editable ? 'bg-warning-50/60' : undefined)}
+        toolbar={
+          <div className="flex gap-1.5 print:hidden">
+            {(Object.keys(FILTER_LABELS) as Filter[]).map((f) => (
+              <button
+                key={f}
+                type="button"
+                className={clsx(
+                  'rounded-full px-3 py-1 text-xs font-medium transition-colors',
+                  filter === f ? 'bg-accent text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200',
+                )}
+                onClick={() => setFilter(f)}
+              >
+                {FILTER_LABELS[f]}
+                {f === 'pending' && s.pending > 0 && <span className="ml-1 tabular-nums">({s.pending})</span>}
+                {f === 'diff' && s.with_difference > 0 && <span className="ml-1 tabular-nums">({s.with_difference})</span>}
+              </button>
+            ))}
+          </div>
+        }
       />
       {data.notes && <p className="text-sm text-slate-600">Observaciones: {data.notes}</p>}
 
@@ -284,6 +364,43 @@ export default function PhysicalCountDetailPage() {
         busy={finish.isPending}
         onConfirm={() => finish.mutate()}
         onClose={() => setConfirmFinish(false)}
+      />
+      <Modal
+        open={editing}
+        onClose={() => setEditing(false)}
+        title="Editar conteo"
+        description="Cambia la fecha o las observaciones del conteo. Los cambios quedan registrados en la auditoría."
+        busy={editMut.isPending}
+        footer={
+          <>
+            <button type="button" className="btn-secondary" onClick={() => setEditing(false)}>
+              Cancelar
+            </button>
+            <button
+              type="button"
+              className="btn-primary"
+              disabled={editMut.isPending}
+              onClick={() => editMut.mutate({ performed_date: editDate, notes: editNotes.trim() || null })}
+            >
+              Guardar cambios
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <FormField label="Fecha del conteo" type="date" required value={editDate} max={todayBogota()} onChange={setEditDate} />
+          <FormField label="Observaciones" multiline rows={3} value={editNotes} onChange={setEditNotes} />
+        </div>
+      </Modal>
+      <ConfirmModal
+        open={confirmDelete}
+        title="Eliminar conteo"
+        message={`¿Eliminar «${data.name}»? Esta acción no se puede deshacer, pero queda registrada en la auditoría.`}
+        confirmLabel="Eliminar"
+        danger
+        busy={deleteMut.isPending}
+        onConfirm={() => deleteMut.mutate()}
+        onClose={() => setConfirmDelete(false)}
       />
       <Modal
         open={!!adjusting}

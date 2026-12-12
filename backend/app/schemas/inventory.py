@@ -79,3 +79,8 @@ class KardexRow(BaseModel):
     reason: str | None
     performed_by: str | None
     movement_date: datetime
+    # Migración 018
+    warehouse_name: str | None = None
+    supplier_name: str | None = None
+    section_name: str | None = None
+    lot_expiry_date: date | None = None

@@ -64,7 +64,7 @@ export function useSupplierProduct(supplierId: number) {
   return { add, remove };
 }
 
-/** Catálogo SKYLAB de tipos de incidente (casi nunca cambia). */
+/** Catálogo de tipos de incidente (casi nunca cambia). */
 export function useIncidentTypes() {
   return useQuery({
     queryKey: ['catalogs', 'incident-types'],

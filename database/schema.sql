@@ -1021,11 +1021,19 @@ SELECT
     im.reference_document,
     im.reason,
     u.full_name AS performed_by,
-    im.created_at AS movement_date
+    im.created_at AS movement_date,
+    -- Migración 018
+    w.name AS warehouse_name,
+    s.business_name AS supplier_name,
+    ls.name AS section_name,
+    l.expiry_date AS lot_expiry_date
 FROM inventory_movements im
 JOIN lots l ON l.id = im.lot_id
 JOIN products p ON p.id = l.product_id
 LEFT JOIN users u ON u.id = im.created_by
+LEFT JOIN warehouses w ON w.id = COALESCE(im.warehouse_id, l.warehouse_id)
+LEFT JOIN suppliers s ON s.id = l.supplier_id
+LEFT JOIN lab_sections ls ON ls.id = p.section_id
 ORDER BY im.created_at DESC;
 
 -- ============================================================
