@@ -51,6 +51,7 @@ import type {
   Lot,
   LotDetail,
   LotInput,
+  LotUpdate,
   MeasurementUnit,
   MovementInput,
   MovementResult,
@@ -78,11 +79,12 @@ import type {
   ReceiveInput,
   SupplierDetail,
   SupplierIncident,
+  EvidenceFile,
   SupplierInput,
   SupplierListItem,
   SupplierProduct,
   SupplierProductInput,
-  SkylabIncidentTypeGroup,
+  IncidentTypeGroup,
 } from '@/types';
 
 export const TOKEN_KEY = 'vitalab_token';
@@ -155,14 +157,14 @@ export const catalogService = {
   units: () => api.get<MeasurementUnit[]>('/catalogs/units'),
   warehouses: () => api.get<Warehouse[]>('/catalogs/warehouses'),
   suppliers: () => api.get<Supplier[]>('/catalogs/suppliers'),
-  /** Catálogo oficial de tipos de incidente de SKYLAB, agrupado por categoría */
-  incidentTypes: () => api.get<SkylabIncidentTypeGroup[]>('/catalogs/incident-types'),
+  incidentTypes: () => api.get<IncidentTypeGroup[]>('/catalogs/incident-types'),
 };
 
 export const lotService = {
   list: (params?: { product_id?: number; include_expired?: boolean }) => api.get<Lot[]>('/lots/', { params }),
   get: (id: number) => api.get<LotDetail>(`/lots/${id}`),
   create: (data: LotInput) => api.post<LotDetail>('/lots/', data),
+  update: (id: number, data: LotUpdate) => api.patch<LotDetail>(`/lots/${id}`, data),
 };
 
 export const inventoryService = {
@@ -274,6 +276,18 @@ export const supplierService = {
   reportIncident: (id: number, data: IncidentInput) => api.post<SupplierIncident>(`/suppliers/${id}/incidents`, data),
   updateIncident: (id: number, incidentId: number, data: { resolution?: string | null; resolved?: boolean }) =>
     api.put<SupplierIncident>(`/suppliers/${id}/incidents/${incidentId}`, data),
+  uploadEvidence: (supplierId: number, incidentId: number, file: File, caption?: string) => {
+    const form = new FormData();
+    form.append('file', file);
+    if (caption) form.append('caption', caption);
+    return api.post(`/suppliers/${supplierId}/incidents/${incidentId}/evidence`, form, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+  },
+  listEvidence: (supplierId: number, incidentId: number) =>
+    api.get<EvidenceFile[]>(`/suppliers/${supplierId}/incidents/${incidentId}/evidence`),
+  downloadEvidence: (supplierId: number, incidentId: number, ev: { id: number; file_name: string }) =>
+    downloadFile(`/suppliers/${supplierId}/incidents/${incidentId}/evidence/${ev.id}/download`, {}, ev.file_name),
 };
 
 export const purchaseOrderService = {

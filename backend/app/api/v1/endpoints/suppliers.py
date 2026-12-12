@@ -1,8 +1,9 @@
-"""Proveedores: ficha, catálogo de productos e incidentes."""
+"""Proveedores: ficha, catálogo de productos, incidentes y evidencia."""
 
 from typing import Literal
+from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import (
@@ -107,3 +108,35 @@ async def purchase_history(supplier_id: int, db: AsyncSession = Depends(get_db))
     """Pedidos del proveedor (más recientes primero) con sus estadísticas."""
     d = await supplier_service.obtener_proveedor(db, supplier_id)
     return {"orders": d.orders, "stats": d.stats}
+
+
+# --- Evidencia de incidentes (fotos/archivos, migración 019) ---
+
+@router.post("/{supplier_id}/incidents/{incident_id}/evidence", status_code=status.HTTP_201_CREATED)
+async def upload_evidence(
+    supplier_id: int,
+    incident_id: int,
+    file: UploadFile = File(...),
+    caption: str | None = Form(None),
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(require_roles(*ROLES_REGISTRAR_INCIDENTES)),
+):
+    """Adjunta una foto o archivo (JPG, PNG, WEBP, PDF; hasta 10 MB) como evidencia del incidente."""
+    content = await file.read(10 * 1024 * 1024 + 1)
+    return await supplier_service.subir_evidencia(
+        db, supplier_id, incident_id, content=content, file_name=file.filename or "",
+        content_type=file.content_type, caption=caption, user_id=user.id,
+    )
+
+
+@router.get("/{supplier_id}/incidents/{incident_id}/evidence", dependencies=[Depends(lector)])
+async def list_evidence(supplier_id: int, incident_id: int, db: AsyncSession = Depends(get_db)):
+    return await supplier_service.listar_evidencia(db, supplier_id, incident_id)
+
+
+@router.get("/{supplier_id}/incidents/{incident_id}/evidence/{evidence_id}/download", dependencies=[Depends(lector)])
+async def download_evidence(supplier_id: int, incident_id: int, evidence_id: int,
+                            db: AsyncSession = Depends(get_db), user: User = Depends(lector)):
+    content, media, name = await supplier_service.descargar_evidencia(db, supplier_id, incident_id, evidence_id)
+    return Response(content=content, media_type=media,
+                    headers={"Content-Disposition": f"inline; filename*=UTF-8''{quote(name)}"})

@@ -28,6 +28,11 @@ class CountCreate(BaseModel):
     notes: str | None = Field(default=None, max_length=1000)
 
 
+class CountEdit(BaseModel):
+    performed_date: date | None = None
+    notes: str | None = Field(default=None, max_length=1000)
+
+
 class CountItemIn(BaseModel):
     id: int
     counted_quantity: float | None = Field(default=None, ge=0)
@@ -55,6 +60,16 @@ async def open_count(data: CountCreate, db: AsyncSession = Depends(get_db), user
 @router.get("/{count_id}")
 async def get_count(count_id: int, db: AsyncSession = Depends(get_db)):
     return await physical_count_service.obtener(db, count_id)
+
+
+@router.patch("/{count_id}")
+async def edit_count(count_id: int, data: CountEdit, db: AsyncSession = Depends(get_db), user: User = Depends(contador)):
+    return await physical_count_service.editar(db, count_id, data.performed_date, data.notes, user.id)
+
+
+@router.delete("/{count_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_count(count_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(contador)):
+    await physical_count_service.eliminar(db, count_id, user.id)
 
 
 @router.put("/{count_id}/items")

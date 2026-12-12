@@ -11,9 +11,11 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.alert import Alert
+from app.models.lab import ReagentRequest, SectionTransfer
 from app.models.lot import Lot
 from app.models.product import MeasurementUnit, Product, Warehouse
-from app.models.procedure import Procedure, ProcedureLog
+from app.models.procedure import Procedure, ProcedureLog, ProcedureRecipe
+from app.models.purchase import PurchaseOrder
 from app.schemas.profitability import (
     Comparison,
     CostDistribution,
@@ -21,6 +23,7 @@ from app.schemas.profitability import (
     ExpiringLot,
     ManagementKPIs,
     MonthPoint,
+    PendingActions,
     SectionValue,
     TopProcedure,
 )
@@ -227,6 +230,23 @@ async def proximos_vencimientos(db: AsyncSession, limit: int = 100) -> list[Expi
     ]
 
 
+async def pendientes(db: AsyncSession) -> PendingActions:
+    po = (await db.execute(
+        select(func.count(PurchaseOrder.id)).where(PurchaseOrder.status == "pendiente_aprobacion")
+    )).scalar_one()
+    tr = (await db.execute(
+        select(func.count(SectionTransfer.id)).where(SectionTransfer.status == "pendiente")
+    )).scalar_one()
+    rq = (await db.execute(
+        select(func.count(ReagentRequest.id)).where(ReagentRequest.status == "pendiente")
+    )).scalar_one()
+    has_recipe = select(ProcedureRecipe.procedure_id).where(ProcedureRecipe.is_required.is_(True)).distinct().correlate(None).scalar_subquery()
+    mr = (await db.execute(
+        select(func.count(Procedure.id)).where(Procedure.is_active.is_(True), Procedure.id.not_in(has_recipe))
+    )).scalar_one()
+    return PendingActions(purchase_orders=po, transfers=tr, requests=rq, missing_recipes=mr)
+
+
 async def resumen(db: AsyncSession) -> DashboardOverview:
     """Todo el dashboard en una sola petición."""
     hoy = hoy_bogota()
@@ -241,4 +261,5 @@ async def resumen(db: AsyncSession) -> DashboardOverview:
         expiring_lots=lotes,
         expiring_value_90d=sum(l.value_at_risk for l in lotes if l.days_until_expiry >= 0),
         expired_value=sum(l.value_at_risk for l in lotes if l.days_until_expiry < 0),
+        pending=await pendientes(db),
     )

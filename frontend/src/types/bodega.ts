@@ -160,7 +160,7 @@ export interface TemperatureToday {
 }
 
 // Avisos y facturas (migración 015)
-export type NoticeKind = 'por_agotarse' | 'faltante' | 'factura' | 'otro';
+export type NoticeKind = 'por_agotarse' | 'faltante' | 'factura' | 'pedido_aprobacion' | 'otro';
 
 export interface SupplyNotice {
   id: number;

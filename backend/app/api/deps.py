@@ -21,6 +21,7 @@ _optional_oauth2 = OAuth2PasswordBearer(tokenUrl=f"{get_settings().API_PREFIX}/a
 ROLES_DASHBOARD = ("admin", "coordinador", "gerencia")
 # Productos y lotes: CRUD solo admin y coordinador; los demás roles los ven.
 ROLES_ESCRITURA_CATALOGO = ("admin", "coordinador")
+ROLES_EDITAR_PRODUCTO = ("admin", "coordinador", "auxiliar")
 ROLES_ELIMINAR = ("admin", "coordinador")
 # Movimientos (entradas, salidas, devoluciones, traslados): admin, coordinador y auxiliar
 ROLES_MOVIMIENTOS = ("admin", "coordinador", "auxiliar")
@@ -32,6 +33,7 @@ ROLES_AJUSTAR_CONTEO = ("admin", "coordinador")
 ROLES_AJUSTES = ("admin", "coordinador")
 ROLES_VENCIMIENTO = ("admin", "coordinador")
 ROLES_COSTEO_ESCRITURA = ("admin", "coordinador")
+ROLES_RECETAS = ("admin", "coordinador", "auxiliar")
 # Información financiera (salarios, márgenes, rentabilidad por EPS): no la ve todo el personal
 ROLES_FINANZAS = ("admin", "coordinador", "gerencia", "auditor")
 ROLES_VER_COSTOS_INDIRECTOS = ROLES_FINANZAS
@@ -84,7 +86,7 @@ ROLES_CONFIGURACION = ("admin", "coordinador")
 # además la bodega, compras, gerencia y auditoría
 ROLES_PEDIDO_SECCION = ("admin", "coordinador", "bacteriologo")
 ROLES_VER_PEDIDO_SECCION = ROLES_PEDIDO_SECCION + ("auxiliar", "estadistica", "compras", "gerencia", "auditor")
-ROLES_REVISAR_PEDIDO_SECCION = ("admin", "coordinador")
+ROLES_REVISAR_PEDIDO_SECCION = ("admin", "coordinador", "auxiliar")
 ROLES_CONSOLIDAR_PEDIDO_SECCION = ("admin", "coordinador", "estadistica")
 # Reactivovigilancia (016): registran quienes detectan; gestionan admin, coordinación y la responsable
 # configurada (vigilance_service.puede_gestionar); ven además gerencia y auditoría

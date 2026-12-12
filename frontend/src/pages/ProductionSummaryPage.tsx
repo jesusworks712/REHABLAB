@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Activity, AlertTriangle, Banknote } from 'lucide-react';
+import { Activity, AlertTriangle, Banknote, FileSpreadsheet, Loader2 } from 'lucide-react';
+import toast from 'react-hot-toast';
 
 import Badge from '@/components/ui/Badge';
 import DataTable from '@/components/ui/DataTable';
@@ -9,9 +10,10 @@ import KPICard from '@/components/ui/KPICard';
 import MonthPicker, { currentMonth, shiftMonth, splitMonth } from '@/components/ui/MonthPicker';
 import PageHeader from '@/components/ui/PageHeader';
 import { useAuth } from '@/hooks/useAuth';
-import { getErrorMessage } from '@/lib/errors';
+import { blobErrorMessage, getErrorMessage } from '@/lib/errors';
 import { formatCOP, formatNumber } from '@/lib/format';
 import { permissions } from '@/lib/permissions';
+import { downloadFile } from '@/services/api';
 import { productionService } from '@/services/labApi';
 import type { ProductionSource, ProductionSummary } from '@/types';
 
@@ -85,9 +87,32 @@ export default function ProductionSummaryPage() {
       : []),
   ];
 
+  const [exporting, setExporting] = useState(false);
+  const handleExport = async () => {
+    setExporting(true);
+    try {
+      toast.success(`Descargado: ${await downloadFile(`/production/summary/${year}/${m}/export`, {}, `produccion_${month}.xlsx`)}`);
+    } catch (err) {
+      toast.error(await blobErrorMessage(err));
+    } finally {
+      setExporting(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
-      <PageHeader title="Resumen de producción" description="Pruebas realizadas por sección, contrato y procedimiento." />
+      <PageHeader
+        title="Resumen de producción"
+        description="Pruebas realizadas por sección, contrato y procedimiento."
+        actions={
+          s && s.total_tests > 0 && (
+            <button type="button" className="btn-secondary" onClick={handleExport} disabled={exporting} aria-busy={exporting}>
+              {exporting ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <FileSpreadsheet className="h-4 w-4" aria-hidden />}
+              Exportar a Excel
+            </button>
+          )
+        }
+      />
       <div className="flex flex-wrap items-end gap-4">
         <MonthPicker value={month} onChange={setMonth} max={currentMonth()} />
         {s && <SourceBadge source={s.source} />}

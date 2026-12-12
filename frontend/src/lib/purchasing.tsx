@@ -43,7 +43,7 @@ export const INCIDENT_TYPES: Record<IncidentType, string> = {
   ninguno: 'Sin incidente',
 };
 
-/** Texto del tipo de un incidente: "PROV8000 — sub criterio" si tiene código SKYLAB; si no, el tipo antiguo. */
+/** Texto del tipo de un incidente: "PROV8000 — sub criterio" si tiene código; si no, el tipo antiguo. */
 export function incidentTypeLabel(i: Pick<SupplierIncident, 'incident_type' | 'incident_type_code' | 'incident_type_name'>) {
   return i.incident_type_code ? `${i.incident_type_code} — ${i.incident_type_name}` : INCIDENT_TYPES[i.incident_type] ?? i.incident_type;
 }

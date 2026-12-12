@@ -44,6 +44,11 @@ vw_kardex = table(
     column("reason", String),
     column("performed_by", String),
     column("movement_date", DateTime(timezone=True)),
+    # Migración 018
+    column("warehouse_name", String),
+    column("supplier_name", String),
+    column("section_name", String),
+    column("lot_expiry_date", Date),
 )
 
 vw_expiring_lots = table(

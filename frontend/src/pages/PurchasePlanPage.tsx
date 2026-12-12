@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { Download, ShoppingCart } from 'lucide-react';
+import { Download, Pencil, ShoppingCart, Zap } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Link, useSearchParams } from 'react-router-dom';
 
@@ -62,7 +62,8 @@ function MainProduct({ row, editable }: { row: PlanRow; editable: boolean }) {
     return (
       <span>
         {row.product_name}
-        {row.main_auto && row.recipe_products.length > 1 && <span className="block text-xs text-muted">elegido por costo</span>}
+        {row.status === 'sin_rendimiento' && <span className="block text-xs text-warning-600">Falta rendimiento del reactivo</span>}
+        {row.main_auto && row.recipe_products.length > 1 && row.status !== 'sin_rendimiento' && <span className="block text-xs text-muted">elegido por costo</span>}
       </span>
     );
   }
@@ -251,7 +252,28 @@ export default function PurchasePlanPage() {
                       <td className="px-3 py-2 text-right font-semibold tabular-nums">{r.kits_to_buy ? formatNumber(r.kits_to_buy) : '—'}</td>
                       <td className="px-3 py-2 text-right tabular-nums">{r.purchase_value ? formatCOP(r.purchase_value) : '—'}</td>
                       <td className="px-3 py-2">
-                        <Badge tone={STATUS[r.status].tone}>{STATUS[r.status].label}</Badge>
+                        <span className="flex items-center gap-1.5">
+                          <Badge tone={STATUS[r.status].tone}>{STATUS[r.status].label}</Badge>
+                          {editable && (r.status === 'sin_receta' || r.status === 'sin_rendimiento') && (
+                            <Link
+                              to={`/procedimientos/${r.procedure_id}/receta`}
+                              className="inline-flex items-center gap-0.5 rounded bg-warning-50 px-1.5 py-0.5 text-xs font-medium text-warning-700 hover:bg-warning-100"
+                              title={r.status === 'sin_receta' ? 'Crear receta' : 'Configurar rendimiento'}
+                            >
+                              <Zap className="h-3 w-3" aria-hidden />
+                              {r.status === 'sin_receta' ? 'Receta' : 'Configurar'}
+                            </Link>
+                          )}
+                          {editable && r.product_name && (r.status === 'comprar' || r.status === 'comprar_urgente' || r.status === 'suficiente') && (
+                            <Link
+                              to={`/procedimientos/${r.procedure_id}/receta`}
+                              className="inline-flex items-center rounded p-0.5 text-muted hover:text-primary-700"
+                              title="Editar receta"
+                            >
+                              <Pencil className="h-3.5 w-3.5" aria-hidden />
+                            </Link>
+                          )}
+                        </span>
                       </td>
                     </tr>
                   ))}

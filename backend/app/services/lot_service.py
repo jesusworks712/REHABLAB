@@ -11,7 +11,7 @@ from app.models.inventory import InventoryMovement
 from app.models.lot import Lot
 from app.models.product import Product, Warehouse
 from app.models.supplier import Supplier
-from app.schemas.lot import LotCreate, LotDetail, LotRead
+from app.schemas.lot import LotCreate, LotDetail, LotRead, LotUpdate
 from app.services import inventory_service
 from app.services.audit_service import registrar_auditoria
 from app.services.exceptions import BusinessRuleError, ConflictError, NotFoundError
@@ -174,3 +174,63 @@ async def crear_lote(db: AsyncSession, data: LotCreate, user_id: uuid.UUID | Non
     )
     await inventory_service.refrescar_stock(db)
     return await obtener_lote(db, lot.id)
+
+
+async def actualizar_lote(
+    db: AsyncSession, lot_id: int, data: LotUpdate, user_id: uuid.UUID
+) -> LotDetail:
+    lot = await db.get(Lot, lot_id)
+    if lot is None:
+        raise NotFoundError("Lote no encontrado")
+
+    old_values = {}
+    new_values = {}
+
+    if data.supplier_id is not None:
+        if await db.get(Supplier, data.supplier_id) is None:
+            raise BusinessRuleError("El proveedor seleccionado no existe")
+        if lot.supplier_id != data.supplier_id:
+            old_values["supplier_id"] = lot.supplier_id
+            lot.supplier_id = data.supplier_id
+            new_values["supplier_id"] = data.supplier_id
+
+    if data.unit_cost is not None and lot.unit_cost != data.unit_cost:
+        old_values["unit_cost"] = float(lot.unit_cost)
+        lot.unit_cost = data.unit_cost
+        new_values["unit_cost"] = data.unit_cost
+
+    if data.purchase_price is not None and lot.purchase_price != data.purchase_price:
+        old_values["purchase_price"] = float(lot.purchase_price) if lot.purchase_price else None
+        lot.purchase_price = data.purchase_price
+        new_values["purchase_price"] = data.purchase_price
+
+    if data.invoice_number is not None:
+        trimmed = data.invoice_number.strip() or None
+        if lot.invoice_number != trimmed:
+            old_values["invoice_number"] = lot.invoice_number
+            lot.invoice_number = trimmed
+            new_values["invoice_number"] = trimmed
+
+    if data.notes is not None:
+        trimmed = data.notes.strip() or None
+        if lot.notes != trimmed:
+            old_values["notes"] = lot.notes
+            lot.notes = trimmed
+            new_values["notes"] = trimmed
+
+    if not new_values:
+        return await obtener_lote(db, lot_id)
+
+    await db.flush()
+
+    product = await db.get(Product, lot.product_id)
+    desc = f"Lote {lot.lot_number} de {product.name if product else '?'} actualizado"
+    await registrar_auditoria(
+        db, user_id=user_id, action="update", entity_type="lot", entity_id=lot_id,
+        old_values=old_values, new_values=new_values, description=desc,
+    )
+
+    if "unit_cost" in new_values:
+        await inventory_service.refrescar_stock(db)
+
+    return await obtener_lote(db, lot_id)

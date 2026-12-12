@@ -131,7 +131,7 @@ class SupplierProductRead(BaseModel):
 
 
 class IncidentCreate(BaseModel):
-    """El tipo sale del catálogo SKYLAB (`incident_types`); la columna antigua se llena con su categoría."""
+    """El tipo sale del catálogo de incidentes (`incident_types`); la columna antigua se llena con su categoría."""
 
     incident_type_id: int
     severity: IncidentSeverity
@@ -197,7 +197,7 @@ class IncidentRead(BaseModel):
     incident_type: str  # antiguo (slug) o categoría del catálogo en los nuevos
     incident_type_id: int | None = None
     incident_type_code: str | None = None  # PROV8000…
-    incident_type_name: str | None = None  # sub criterio SKYLAB
+    incident_type_name: str | None = None  # sub criterio
     incident_category: str | None = None  # Oportunidad, Calidad, Ninguno (o None si es un tipo antiguo sin código)
     severity: IncidentSeverity
     description: str
@@ -210,6 +210,8 @@ class IncidentRead(BaseModel):
     resolved_by_name: str | None
     reported_by_name: str | None
     created_at: datetime
+    evidence_count: int = 0
+    evidence_files: list[dict] = []
 
 
 class SupplierOrderRow(BaseModel):

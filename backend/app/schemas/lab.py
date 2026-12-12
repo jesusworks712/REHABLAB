@@ -74,7 +74,7 @@ class JustifyIn(BaseModel):
 class SuggestedLine(BaseModel):
     product_id: int
     presentations: float = Field(ge=0, le=100_000)  # 0 = no pedir
-    notes: str | None = Field(default=None, max_length=300)
+    notes: str | None = Field(default=None, max_length=1000)
 
 
 class SuggestedOrderIn(BaseModel):

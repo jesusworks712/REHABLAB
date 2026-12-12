@@ -5,6 +5,7 @@ from io import BytesIO
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from fastapi.responses import Response
 from openpyxl import Workbook
+from openpyxl.styles import Alignment, Font, PatternFill, numbers
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import (
@@ -54,6 +55,90 @@ async def imports(db: AsyncSession = Depends(get_db)):
 @router.get("/summary/{year}/{month}", dependencies=[Depends(lector)])
 async def summary(year: int, month: int, db: AsyncSession = Depends(get_db)):
     return await production_service.resumen(db, year, month)
+
+
+@router.get("/summary/{year}/{month}/export", dependencies=[Depends(lector)])
+async def summary_export(year: int, month: int, db: AsyncSession = Depends(get_db)):
+    """Exporta el resumen de producción del mes a Excel (misma fuente que la página)."""
+    data = await production_service.resumen(db, year, month)
+    wb = Workbook()
+
+    # --- Hoja 1: Por procedimiento ---
+    ws = wb.active
+    ws.title = "Por procedimiento"
+    header_font = Font(name="Arial", bold=True, size=10)
+    header_fill = PatternFill(start_color="1e3a5f", end_color="1e3a5f", fill_type="solid")
+    header_font_w = Font(name="Arial", bold=True, size=10, color="FFFFFF")
+    num_fmt = '#,##0'
+    cop_fmt = '$#,##0'
+
+    ws.append(["Resumen de producción", None, None, data["label"]])
+    ws["A1"].font = Font(name="Arial", bold=True, size=12)
+    ws.append(["Fuente:", {"importada": "Producción importada de Enterprise",
+                           "registrada": "Exámenes registrados en RehabLab",
+                           None: "Sin datos"}[data["source"]]])
+    ws.append(["Total pruebas:", data["total_tests"], None, f"Pendientes de validar: {data['unvalidated_tests']}"])
+    ws["B3"].number_format = num_fmt
+    ws.append([])
+
+    headers = ["CUPS", "Procedimiento", "Pruebas", "Valor", "Validado"]
+    ws.append(headers)
+    for i, h in enumerate(headers, 1):
+        c = ws.cell(row=5, column=i)
+        c.font = header_font_w
+        c.fill = header_fill
+        c.alignment = Alignment(horizontal="center")
+
+    for row in data["by_procedure"]:
+        r = ws.append([row["cups_code"], row["name"], row["tests"], round(row.get("value", 0)), "Sí" if row["validated"] else "Pendiente"])
+        for cell in ws[ws.max_row]:
+            cell.font = Font(name="Arial", size=10)
+        ws.cell(row=ws.max_row, column=3).number_format = num_fmt
+        ws.cell(row=ws.max_row, column=4).number_format = cop_fmt
+
+    ws.column_dimensions["A"].width = 12
+    ws.column_dimensions["B"].width = 45
+    ws.column_dimensions["C"].width = 12
+    ws.column_dimensions["D"].width = 16
+    ws.column_dimensions["E"].width = 14
+
+    # --- Hoja 2: Por sección ---
+    ws2 = wb.create_sheet("Por sección")
+    ws2.append(["Sección", "Pruebas", "Valor"])
+    for i in range(1, 4):
+        c = ws2.cell(row=1, column=i)
+        c.font = header_font_w
+        c.fill = header_fill
+    for row in data["by_section"]:
+        ws2.append([row["section"], row["tests"], round(row["value"])])
+        ws2.cell(row=ws2.max_row, column=2).number_format = num_fmt
+        ws2.cell(row=ws2.max_row, column=3).number_format = cop_fmt
+    ws2.column_dimensions["A"].width = 25
+    ws2.column_dimensions["B"].width = 12
+    ws2.column_dimensions["C"].width = 16
+
+    # --- Hoja 3: Por contrato ---
+    ws3 = wb.create_sheet("Por contrato")
+    ws3.append(["Contrato / EPS", "Pruebas", "Valor"])
+    for i in range(1, 4):
+        c = ws3.cell(row=1, column=i)
+        c.font = header_font_w
+        c.fill = header_fill
+    for row in data["by_contract"]:
+        ws3.append([row["contract"], row["tests"], round(row["value"])])
+        ws3.cell(row=ws3.max_row, column=2).number_format = num_fmt
+        ws3.cell(row=ws3.max_row, column=3).number_format = cop_fmt
+    ws3.column_dimensions["A"].width = 35
+    ws3.column_dimensions["B"].width = 12
+    ws3.column_dimensions["C"].width = 16
+
+    buf = BytesIO()
+    wb.save(buf)
+    nombre = f"produccion_{year}-{month:02d}.xlsx"
+    return Response(
+        content=buf.getvalue(), media_type=XLSX,
+        headers={"Content-Disposition": f'attachment; filename="{nombre}"'},
+    )
 
 
 @router.get("/trend", dependencies=[Depends(lector)])

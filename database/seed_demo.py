@@ -7,7 +7,7 @@ Uso (desde la raíz del proyecto):
 - Usa los services del backend para que se validen los datos y queden los movimientos
   y la auditoría. Solo usa SQL/ORM directo donde no hay service: usuarios, proveedores,
   lotes ya vencidos (el service no los acepta) y para fechar los exámenes en el pasado.
-- Es idempotente: lo que ya existe (por correo, NIT, código SKYLAB, número de lote,
+- Es idempotente: lo que ya existe (por correo, NIT, código de referencia, número de lote,
   código CUPS, nombre, número de contrato) no se vuelve a crear. Los exámenes solo se
   cargan si no hay exámenes de demo.
 - Las fechas son relativas a hoy (hora de Bogotá): lotes vencidos, por vencer en 30 días,
@@ -88,7 +88,7 @@ SUPPLIERS = [  # clave, razón social, NIT, contacto, teléfono, días de entreg
     ("BIO", "BioMérieux Colombia", "900.567.890-1", "Felipe Ortiz", "601 555 0105", 10),
 ]
 
-# código SKYLAB, nombre, marca, presentación, sección, unidad, mín, máx, costo unitario,
+# código referencia, nombre, marca, presentación, sección, unidad, mín, máx, costo unitario,
 # proveedor, refrigerado, días al vencimiento del registro INVIMA
 PRODUCTS = [
     ("SKY-QUI-001", "Reactivo de Glucosa", "Siemens", "Frasco x 500 mL", "QUI", "ml", 500, 2000, 150, "SIE", True, 900),
@@ -138,7 +138,7 @@ LOTS = {
     "SKY-INS-004": [("A", 500, 150, 1.00, None)],  # bajo mínimo
 }
 
-# CUPS, nombre, sección, minutos, receta [(SKYLAB, cantidad por examen, obligatorio)]
+# CUPS, nombre, sección, minutos, receta [(código referencia, cantidad por examen, obligatorio)]
 PROCEDURES = [
     ("903841", "Hemograma completo", "HEM", 15, [("SKY-HEM-001", 2, True), ("SKY-HEM-002", 0.03, True), ("SKY-INS-002", 1, True)]),
     ("903856", "Glucosa en suero", "QUI", 10, [("SKY-QUI-001", 1, True), ("SKY-INS-001", 1, True), ("SKY-INS-004", 1, False)]),

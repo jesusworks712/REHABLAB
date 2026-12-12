@@ -7,7 +7,7 @@ import PageHeader from '@/components/ui/PageHeader';
 import SelectField from '@/components/ui/SelectField';
 import { useMovements } from '@/hooks/useInventory';
 import { useProductOptions } from '@/hooks/useProducts';
-import { formatCOP, formatDateTime } from '@/lib/format';
+import { formatCOP, formatDate, formatDateTime } from '@/lib/format';
 import { MOVEMENT_LABELS, MovementTypeBadge, signedQuantity } from '@/lib/movements';
 import type { KardexEntry, MovementType } from '@/types';
 
@@ -15,28 +15,44 @@ const PER_PAGE = 50;
 const TYPE_OPTIONS = (Object.keys(MOVEMENT_LABELS) as MovementType[]).map((t) => ({ value: t, label: MOVEMENT_LABELS[t] }));
 
 const columns: Column<KardexEntry>[] = [
-  { key: 'date', header: 'Fecha', render: (m) => <span className="whitespace-nowrap">{formatDateTime(m.movement_date)}</span> },
+  { key: 'date', header: 'Fecha', render: (m) => <span className="whitespace-nowrap text-xs">{formatDateTime(m.movement_date)}</span> },
   {
     key: 'product',
     header: 'Producto',
     render: (m) => (
-      <Link to={`/productos/${m.product_id}`} className="font-medium text-slate-900 hover:text-primary-700 hover:underline">
-        {m.product_name}
-      </Link>
+      <div className="min-w-[10rem]">
+        <Link to={`/productos/${m.product_id}`} className="font-medium text-slate-900 hover:text-primary-700 hover:underline">
+          {m.product_name}
+        </Link>
+        {(m.internal_code || m.section_name) && (
+          <p className="text-xs text-slate-500">{[m.internal_code, m.section_name].filter(Boolean).join(' · ')}</p>
+        )}
+      </div>
     ),
   },
-  { key: 'lot', header: 'Lote', render: (m) => m.lot_number },
+  {
+    key: 'lot',
+    header: 'Lote',
+    render: (m) => (
+      <div>
+        <span className="font-mono text-xs">{m.lot_number}</span>
+        {m.lot_expiry_date && <p className="text-xs text-muted">Vence {formatDate(m.lot_expiry_date)}</p>}
+      </div>
+    ),
+  },
   { key: 'type', header: 'Tipo', render: (m) => <MovementTypeBadge type={m.movement_type} /> },
   { key: 'qty', header: 'Cantidad', align: 'right', render: (m) => signedQuantity(m) },
   { key: 'unit_cost', header: 'Costo unit.', align: 'right', hideOnMobile: true, render: (m) => formatCOP(m.unit_cost_at_movement) },
   { key: 'value', header: 'Valor', align: 'right', hideOnMobile: true, render: (m) => formatCOP(m.total_value) },
+  { key: 'warehouse', header: 'Bodega', hideOnMobile: true, render: (m) => <span className="text-xs">{m.warehouse_name ?? '—'}</span> },
+  { key: 'supplier', header: 'Proveedor', hideOnMobile: true, render: (m) => <span className="text-xs">{m.supplier_name ?? '—'}</span> },
   {
     key: 'detail',
     header: 'Documento / motivo',
     hideOnMobile: true,
     render: (m) => (
       <div className="max-w-xs text-xs text-slate-500">
-        {m.reference_document && <p>{m.reference_document}</p>}
+        {m.reference_document && <p className="font-medium text-slate-600">{m.reference_document}</p>}
         {m.reason && (
           <p className="truncate" title={m.reason}>
             {m.reason}
@@ -46,7 +62,12 @@ const columns: Column<KardexEntry>[] = [
       </div>
     ),
   },
-  { key: 'user', header: 'Usuario', hideOnMobile: true, render: (m) => m.performed_by ?? '—' },
+  {
+    key: 'user',
+    header: 'Responsable',
+    hideOnMobile: true,
+    render: (m) => <span className="text-xs">{m.performed_by ?? '—'}</span>,
+  },
 ];
 
 export default function InventoryMovementsPage() {

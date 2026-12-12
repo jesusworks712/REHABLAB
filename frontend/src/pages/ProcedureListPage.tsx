@@ -1,4 +1,4 @@
-import { ListChecks, Plus } from 'lucide-react';
+import { Pencil, Plus, Zap } from 'lucide-react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
 import Badge from '@/components/ui/Badge';
@@ -54,6 +54,36 @@ const baseColumns: Column<ProcedureListItem>[] = [
   },
 ];
 
+function recipeActionColumn(editable: boolean): Column<ProcedureListItem> {
+  return {
+    key: 'recipe',
+    header: '',
+    align: 'right',
+    render: (p) =>
+      editable ? (
+        p.recipe_items > 0 ? (
+          <Link
+            to={`/procedimientos/${p.id}/receta`}
+            className="btn-ghost gap-1 px-2 py-1 text-xs"
+            onClick={(e) => e.stopPropagation()}
+            title="Editar receta"
+          >
+            <Pencil className="h-3.5 w-3.5" aria-hidden /> Receta
+          </Link>
+        ) : (
+          <Link
+            to={`/procedimientos/${p.id}/receta`}
+            className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-700 ring-1 ring-inset ring-amber-600/20 hover:bg-amber-100 transition-colors"
+            onClick={(e) => e.stopPropagation()}
+            title="Crear receta"
+          >
+            <Zap className="h-3.5 w-3.5" aria-hidden /> Crear receta
+          </Link>
+        )
+      ) : null,
+  };
+}
+
 export default function ProcedureListPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -61,25 +91,9 @@ export default function ProcedureListPage() {
   const search = params.get('q') ?? '';
   const page = Number(params.get('pagina') ?? '1') || 1;
 
-  const canEdit = permissions.editCosting(user?.role);
-  const columns: Column<ProcedureListItem>[] = canEdit
-    ? [
-        ...baseColumns,
-        {
-          key: 'recipe',
-          header: '',
-          align: 'right',
-          render: (p) => (
-            <Link
-              to={`/procedimientos/${p.id}/receta`}
-              className="btn-ghost px-2 py-1 text-xs"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <ListChecks className="h-4 w-4" aria-hidden /> Receta
-            </Link>
-          ),
-        },
-      ]
+  const canEditRecipes = permissions.editRecipes(user?.role);
+  const columns: Column<ProcedureListItem>[] = canEditRecipes
+    ? [...baseColumns, recipeActionColumn(true)]
     : baseColumns;
 
   const procedures = useProcedures({ search: search || undefined, page, per_page: 25 });

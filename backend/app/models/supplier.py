@@ -1,9 +1,9 @@
-"""Modelos de proveedores: ficha, catálogo de productos e incidentes."""
+"""Modelos de proveedores: ficha, catálogo de productos, incidentes y evidencia."""
 
 import uuid
 from datetime import date, datetime
 
-from sqlalchemy import Boolean, ForeignKey, Integer, Numeric, String, Text
+from sqlalchemy import Boolean, ForeignKey, Integer, LargeBinary, Numeric, String, Text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -59,7 +59,7 @@ class SupplierIncident(Base):
     order_id: Mapped[int | None] = mapped_column(ForeignKey("purchase_orders.id"))
     lot_id: Mapped[int | None] = mapped_column(ForeignKey("lots.id"))
     incident_type: Mapped[str] = mapped_column(String(50), nullable=False)  # compatibilidad: categoría en los nuevos
-    incident_type_id: Mapped[int | None] = mapped_column(ForeignKey("incident_types.id"))  # 008: tipo SKYLAB
+    incident_type_id: Mapped[int | None] = mapped_column(ForeignKey("incident_types.id"))  # 008: tipo del catálogo
     severity: Mapped[str] = mapped_column(String(20), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False)
     evidence: Mapped[str | None] = mapped_column(Text)
@@ -72,3 +72,24 @@ class SupplierIncident(Base):
     reported_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(default=ahora_utc)
     updated_at: Mapped[datetime] = mapped_column(default=ahora_utc, onupdate=ahora_utc)
+
+    evidence_files = relationship("IncidentEvidence", back_populates="incident", cascade="all, delete-orphan",
+                                  order_by="IncidentEvidence.uploaded_at")
+
+
+class IncidentEvidence(Base):
+    """Foto o documento adjunto a un incidente de proveedor (BYTEA, entra en backups). Migración 019."""
+
+    __tablename__ = "incident_evidence"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    incident_id: Mapped[int] = mapped_column(ForeignKey("supplier_incidents.id", ondelete="CASCADE"), nullable=False)
+    file_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    content_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    content: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
+    caption: Mapped[str | None] = mapped_column(Text)
+    uploaded_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
+    uploaded_at: Mapped[datetime] = mapped_column(default=ahora_utc)
+
+    incident = relationship("SupplierIncident", back_populates="evidence_files")

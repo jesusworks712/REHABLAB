@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCheck } from 'lucide-react';
+import { CheckCheck, Pencil, Zap } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Link, useSearchParams } from 'react-router-dom';
 
@@ -117,10 +117,20 @@ export default function EnterpriseCupsPage() {
       sortValue: (r) => (r.has_recipe ? 1 : 0),
       render: (r) =>
         r.has_recipe ? (
-          <Badge tone="success">Tiene receta</Badge>
+          <span className="inline-flex items-center gap-1.5">
+            <Badge tone="success">Tiene receta</Badge>
+            {editable && (
+              <Link to={`/procedimientos/${r.id}/receta`} className="inline-flex items-center rounded p-0.5 text-muted hover:text-primary-700" title="Editar receta">
+                <Pencil className="h-3.5 w-3.5" aria-hidden />
+              </Link>
+            )}
+          </span>
         ) : editable ? (
-          <Link to={`/procedimientos/${r.id}/receta`} className="whitespace-nowrap text-xs font-medium text-primary-700 hover:underline">
-            Crear receta
+          <Link
+            to={`/procedimientos/${r.id}/receta`}
+            className="inline-flex items-center gap-1 rounded bg-warning-50 px-2 py-1 text-xs font-medium text-warning-700 hover:bg-warning-100"
+          >
+            <Zap className="h-3 w-3" aria-hidden /> Crear receta
           </Link>
         ) : (
           <Badge tone="neutral">Sin receta</Badge>

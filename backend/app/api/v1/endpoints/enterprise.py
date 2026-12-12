@@ -121,7 +121,8 @@ async def portafolio(
 ):
     data = await enterprise_service.portafolio(db, period, section_id)
     if format == "xlsx":
-        return await descargar(db, enterprise_service.reporte_portafolio(data), user)
+        plan = await enterprise_service.plan_compras(db, period, section_id)
+        return await descargar(db, enterprise_service.reporte_portafolio(data, plan), user)
     return data
 
 

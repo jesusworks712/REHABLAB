@@ -98,7 +98,7 @@ FLUJOS: list[Flujo] = [
           "Revisa cantidad, lote y vencimiento y registra la recepción", "ROLES_RECIBIR_PEDIDOS", "recepcion"),
     # Proveedores
     Flujo("auxiliar", "coordinador", "proveedores", "Reporta incidente",
-          "Pedido incompleto, dañado o fuera de tiempo (código SKYLAB)", "ROLES_REGISTRAR_INCIDENTES", "incidente"),
+          "Pedido incompleto, dañado o fuera de tiempo", "ROLES_REGISTRAR_INCIDENTES", "incidente"),
     Flujo("coordinador", "auxiliar", "proveedores", "Resuelve el incidente",
           "Cierra el incidente con la respuesta del proveedor", "ROLES_RESOLVER_INCIDENTES", "resolucion"),
     # Bodega y neveras

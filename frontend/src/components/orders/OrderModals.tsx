@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Loader2 } from 'lucide-react';
 
-import SkylabTypeFields from '@/components/suppliers/SkylabTypeFields';
+import IncidentTypeFields from '@/components/suppliers/IncidentTypeFields';
 import FormField from '@/components/ui/FormField';
 import Modal from '@/components/ui/Modal';
 import SelectField from '@/components/ui/SelectField';
@@ -10,7 +10,7 @@ import { useWarehouses } from '@/hooks/useProducts';
 import { emptyToNull, parseDecimal } from '@/lib/forms';
 import { todayBogota } from '@/lib/format';
 import { INCIDENT_SEVERITY } from '@/lib/purchasing';
-import type { IncidentSeverity, OrderDetail, ReceiveInput, SkylabCategory } from '@/types';
+import type { IncidentCategory, IncidentSeverity, OrderDetail, ReceiveInput } from '@/types';
 
 // --- Motivo (rechazar / cancelar) ----------------------------------------------------------------
 
@@ -101,7 +101,7 @@ export function ReceiveModal({ open, order, busy, onClose, onConfirm }: ReceiveM
   const [errors, setErrors] = useState<Record<string, string>>({});
   // ¿El pedido presenta incidentes? → se registra con la recepción, asociado al pedido
   const [hasIncident, setHasIncident] = useState<'si' | 'no' | ''>('');
-  const [incCategory, setIncCategory] = useState<SkylabCategory | ''>('');
+  const [incCategory, setIncCategory] = useState<IncidentCategory | ''>('');
   const [incTypeId, setIncTypeId] = useState('');
   const [incSeverity, setIncSeverity] = useState<IncidentSeverity>('media');
   const [incDescription, setIncDescription] = useState('');
@@ -161,7 +161,7 @@ export function ReceiveModal({ open, order, busy, onClose, onConfirm }: ReceiveM
     if (!hasIncident) errs.hasIncident = 'Indica si el pedido presenta incidentes';
     if (hasIncident === 'si') {
       if (!incCategory) errs.incCategory = 'Elige Oportunidad o Calidad';
-      if (!incTypeId) errs.incType = 'Elige el sub criterio de SKYLAB';
+      if (!incTypeId) errs.incType = 'Elige el sub criterio del incidente';
       if (incDescription.trim().length < 5) errs.incDescription = 'Describe el problema (mínimo 5 caracteres)';
     }
     setErrors(errs);
@@ -283,7 +283,7 @@ export function ReceiveModal({ open, order, busy, onClose, onConfirm }: ReceiveM
           {errors.hasIncident && <p className="mt-1 text-xs text-danger-600">{errors.hasIncident}</p>}
           {hasIncident === 'si' && (
             <div className="mt-3 grid gap-3 sm:grid-cols-3">
-              <SkylabTypeFields
+              <IncidentTypeFields
                 category={incCategory}
                 typeId={incTypeId}
                 onCategoryChange={setIncCategory}

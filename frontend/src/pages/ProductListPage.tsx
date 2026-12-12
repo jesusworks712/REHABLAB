@@ -1,7 +1,9 @@
+import { useState } from 'react';
 import clsx from 'clsx';
-import { Eye, Pencil, Plus } from 'lucide-react';
+import { Eye, Pencil, Plus, Zap } from 'lucide-react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
+import QuickEditModal from '@/components/products/QuickEditModal';
 import Badge, { InvimaBadge } from '@/components/ui/Badge';
 import DataTable from '@/components/ui/DataTable';
 import type { Column } from '@/components/ui/DataTable';
@@ -21,6 +23,8 @@ export default function ProductListPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const canEdit = permissions.editProducts(user?.role);
+  const canQuickEdit = permissions.quickEditProducts(user?.role);
+  const [quickEdit, setQuickEdit] = useState<ProductListItem | null>(null);
 
   // Filtros en la URL: se conservan al volver desde el detalle
   const [params, setParams] = useSearchParams();
@@ -59,7 +63,7 @@ export default function ProductListPage() {
         </div>
       ),
     },
-    { key: 'skylab', header: 'Código SKYLAB', sortValue: (p) => p.skylab_code, render: (p) => p.skylab_code ?? '—' },
+    { key: 'ref_code', header: 'Código de referencia', sortValue: (p) => p.skylab_code, render: (p) => p.skylab_code ?? '—' },
     { key: 'section', header: 'Sección', hideOnMobile: true, sortValue: (p) => p.section?.name ?? null, render: (p) => p.section?.name ?? '—' },
     {
       key: 'stock',
@@ -126,8 +130,14 @@ export default function ProductListPage() {
             <Eye className="h-4 w-4" aria-hidden />
             <span className="sr-only">Ver {p.name}</span>
           </Link>
+          {canQuickEdit && (
+            <button type="button" className="btn-ghost" title="Edición rápida" onClick={() => setQuickEdit(p)}>
+              <Zap className="h-4 w-4" aria-hidden />
+              <span className="sr-only">Edición rápida {p.name}</span>
+            </button>
+          )}
           {canEdit && (
-            <Link to={`/productos/${p.id}/editar`} className="btn-ghost" title="Editar">
+            <Link to={`/productos/${p.id}/editar`} className="btn-ghost" title="Editar completo">
               <Pencil className="h-4 w-4" aria-hidden />
               <span className="sr-only">Editar {p.name}</span>
             </Link>
@@ -179,7 +189,7 @@ export default function ProductListPage() {
               <SearchInput
                 value={search}
                 onChange={(v) => updateParams({ q: v || null, pagina: null })}
-                placeholder="Buscar por nombre, código o SKYLAB…"
+                placeholder="Buscar por nombre o código…"
                 label="Buscar productos"
               />
             </div>
@@ -199,6 +209,8 @@ export default function ProductListPage() {
           </>
         }
       />
+
+      <QuickEditModal product={quickEdit} onClose={() => setQuickEdit(null)} />
     </>
   );
 }

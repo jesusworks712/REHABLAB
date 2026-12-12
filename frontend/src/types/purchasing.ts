@@ -5,7 +5,7 @@ export type IncidentType =
   | 'oportunidad_entrega' | 'cantidad_entrega' | 'mantenimiento_preventivo' | 'condiciones_transporte'
   | 'calidad_insumos' | 'calidad_lote_produccion' | 'asesoria_control_calidad' | 'oportunidad_resultados'
   | 'facturacion' | 'otro'
-  // Incidentes nuevos (migración 008): la columna antigua guarda la categoría del catálogo SKYLAB
+  // Incidentes nuevos (migración 008): la columna antigua guarda la categoría
   | 'oportunidad' | 'calidad' | 'ninguno';
 export type IncidentSeverity = 'baja' | 'media' | 'alta' | 'critica';
 export type RatingLevel = 'bueno' | 'regular' | 'malo';
@@ -77,11 +77,10 @@ export interface SupplierIncident {
   lot_id: number | null;
   lot_number: string | null;
   incident_type: IncidentType;
-  /** Catálogo SKYLAB (null en incidentes antiguos sin equivalente) */
   incident_type_id: number | null;
   incident_type_code: string | null;
   incident_type_name: string | null;
-  incident_category: SkylabCategory | null;
+  incident_category: IncidentCategory | null;
   severity: IncidentSeverity;
   description: string;
   evidence: string | null;
@@ -93,22 +92,32 @@ export interface SupplierIncident {
   resolved_by_name: string | null;
   reported_by_name: string | null;
   created_at: string;
+  evidence_count: number;
+  evidence_files: EvidenceFile[];
 }
 
-export type SkylabCategory = 'Oportunidad' | 'Calidad' | 'Ninguno';
+export interface EvidenceFile {
+  id: number;
+  file_name: string;
+  content_type: string;
+  size_bytes: number;
+  caption: string | null;
+  uploaded_at: string;
+}
 
-/** Tipo de incidente del catálogo oficial de SKYLAB (PROV0000–PROV8012) */
-export interface SkylabIncidentType {
+export type IncidentCategory = 'Oportunidad' | 'Calidad' | 'Ninguno';
+
+export interface IncidentTypeItem {
   id: number;
   code: string;
-  category: SkylabCategory;
+  category: IncidentCategory;
   sub_criterion: string;
   observations: string | null;
 }
 
-export interface SkylabIncidentTypeGroup {
-  category: SkylabCategory;
-  types: SkylabIncidentType[];
+export interface IncidentTypeGroup {
+  category: IncidentCategory;
+  types: IncidentTypeItem[];
 }
 
 export interface IncidentInput {

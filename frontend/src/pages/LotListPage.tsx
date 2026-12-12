@@ -1,16 +1,19 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { AlertOctagon, AlertTriangle, Boxes, XCircle } from 'lucide-react';
+import { AlertOctagon, AlertTriangle, Boxes, XCircle, Zap } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
+import LotQuickEditModal from '@/components/lots/LotQuickEditModal';
 import { ExpiryBadge, LotStatusBadge } from '@/components/ui/Badge';
 import DataTable from '@/components/ui/DataTable';
 import type { Column } from '@/components/ui/DataTable';
 import KPICard from '@/components/ui/KPICard';
 import PageHeader from '@/components/ui/PageHeader';
 import SelectField from '@/components/ui/SelectField';
+import { useAuth } from '@/hooks/useAuth';
 import { useWarehouses } from '@/hooks/useProducts';
 import { expiryLevel, formatCOP, formatDate, formatNumber } from '@/lib/format';
+import { permissions } from '@/lib/permissions';
 import { lotService } from '@/services/api';
 import type { Lot } from '@/types';
 
@@ -28,7 +31,10 @@ const value = (l: Lot) => l.current_quantity * l.unit_cost;
 /** Todos los lotes con existencias, en orden FEFO, con semáforo de vencimiento. */
 export default function LotListPage() {
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const canQuickEdit = permissions.quickEditProducts(user?.role);
   const [filter, setFilter] = useState<Filter>('');
+  const [editLot, setEditLot] = useState<Lot | null>(null);
   // Búsqueda que llega desde la barra superior (?q=)
   const [params] = useSearchParams();
   const initialQuery = params.get('q') ?? '';
@@ -85,6 +91,21 @@ export default function LotListPage() {
       </div>
     ) },
     { key: 'status', header: 'Estado', hideOnMobile: true, render: (l) => <LotStatusBadge status={l.status} /> },
+    ...(canQuickEdit
+      ? [{
+          key: 'actions' as const,
+          header: 'Acciones',
+          align: 'right' as const,
+          render: (l: Lot) => (
+            <div className="flex justify-end" onClick={(e) => e.stopPropagation()}>
+              <button type="button" className="btn-ghost" title="Edición rápida" onClick={() => setEditLot(l)}>
+                <Zap className="h-4 w-4" aria-hidden />
+                <span className="sr-only">Editar lote {l.lot_number}</span>
+              </button>
+            </div>
+          ),
+        }]
+      : []),
   ];
 
   return (
@@ -124,6 +145,8 @@ export default function LotListPage() {
           }
         />
       </div>
+
+      <LotQuickEditModal lot={editLot} onClose={() => setEditLot(null)} />
     </div>
   );
 }

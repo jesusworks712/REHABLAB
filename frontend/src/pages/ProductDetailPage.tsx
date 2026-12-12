@@ -138,7 +138,7 @@ function ProductInfo({ product }: { product: ProductDetail }) {
       </div>
 
       <dl className="card grid gap-4 p-5 sm:grid-cols-2 lg:col-span-2 lg:grid-cols-3">
-        <InfoItem label="Código SKYLAB">{product.skylab_code ?? '—'}</InfoItem>
+        <InfoItem label="Código de referencia">{product.skylab_code ?? '—'}</InfoItem>
         <InfoItem label="Código interno">{product.internal_code ?? '—'}</InfoItem>
         <InfoItem label="Sección">{product.section?.name ?? '—'}</InfoItem>
         <InfoItem label="Unidad">{product.unit ? `${product.unit.name} (${product.unit.abbreviation})` : '—'}</InfoItem>

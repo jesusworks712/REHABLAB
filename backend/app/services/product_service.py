@@ -65,7 +65,7 @@ async def _get_product_or_404(db: AsyncSession, product_id: int) -> Product:
 
 
 async def _validar_unicidad(db: AsyncSession, data: ProductWrite, exclude_id: int | None = None) -> None:
-    """Evita duplicados por código SKYLAB (entre activos) y por código interno."""
+    """Evita duplicados por código de referencia (entre activos) y por código interno."""
     if data.skylab_code:
         query = select(Product.id).where(
             func.lower(Product.skylab_code) == data.skylab_code.lower(),
@@ -74,7 +74,7 @@ async def _validar_unicidad(db: AsyncSession, data: ProductWrite, exclude_id: in
         if exclude_id is not None:
             query = query.where(Product.id != exclude_id)
         if (await db.execute(query)).first():
-            raise ConflictError(f"Ya existe un producto con el código SKYLAB {data.skylab_code}")
+            raise ConflictError(f"Ya existe un producto con el código de referencia {data.skylab_code}")
 
     if data.internal_code:
         query = select(Product.id).where(func.lower(Product.internal_code) == data.internal_code.lower())
@@ -99,7 +99,7 @@ async def listar_productos(
     per_page: int = 25,
     is_active: bool = True,
 ) -> Page[ProductListItem]:
-    """Lista productos con búsqueda por nombre, código interno o código SKYLAB."""
+    """Lista productos con búsqueda por nombre, código interno o código de referencia."""
     filters = [Product.is_active.is_(is_active)]
     if section_id:
         filters.append(Product.section_id == section_id)

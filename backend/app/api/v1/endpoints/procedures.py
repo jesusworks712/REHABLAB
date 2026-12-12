@@ -3,7 +3,7 @@
 from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import ROLES_COSTEO_ESCRITURA, get_current_user, require_roles
+from app.api.deps import ROLES_COSTEO_ESCRITURA, ROLES_RECETAS, get_current_user, require_roles
 from app.core.database import get_db
 from app.models.user import User
 from app.schemas.common import Page
@@ -22,6 +22,7 @@ from app.services import costing_service, procedure_service, recipe_service
 
 router = APIRouter(dependencies=[Depends(get_current_user)])
 editor = require_roles(*ROLES_COSTEO_ESCRITURA)
+recipe_editor = require_roles(*ROLES_RECETAS)
 
 
 @router.get("/", response_model=Page[ProcedureListItem])
@@ -71,19 +72,19 @@ async def get_recipe(procedure_id: int, db: AsyncSession = Depends(get_db)):
 
 @router.post("/{procedure_id}/recipe", response_model=RecipeItemRead, status_code=status.HTTP_201_CREATED)
 async def add_recipe_item(
-    procedure_id: int, data: RecipeItemCreate, db: AsyncSession = Depends(get_db), user: User = Depends(editor)
+    procedure_id: int, data: RecipeItemCreate, db: AsyncSession = Depends(get_db), user: User = Depends(recipe_editor)
 ):
     return await recipe_service.agregar_item_receta(db, procedure_id, data, user.id)
 
 
 @router.put("/recipe-items/{item_id}", response_model=RecipeItemRead)
 async def update_recipe_item(
-    item_id: int, data: RecipeItemUpdate, db: AsyncSession = Depends(get_db), user: User = Depends(editor)
+    item_id: int, data: RecipeItemUpdate, db: AsyncSession = Depends(get_db), user: User = Depends(recipe_editor)
 ):
     return await recipe_service.actualizar_item_receta(db, item_id, data, user.id)
 
 
 @router.delete("/recipe-items/{item_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_recipe_item(item_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(editor)):
+async def delete_recipe_item(item_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(recipe_editor)):
     await recipe_service.eliminar_item_receta(db, item_id, user.id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

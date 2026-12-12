@@ -1,4 +1,4 @@
-"""Catálogos de apoyo para los formularios (unidades, bodegas, proveedores, tipos de incidente SKYLAB)."""
+"""Catálogos de apoyo para los formularios (unidades, bodegas, proveedores, tipos de incidente)."""
 
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -29,5 +29,5 @@ async def list_suppliers(db: AsyncSession = Depends(get_db)):
 
 @router.get("/incident-types", response_model=list[IncidentTypeGroup])
 async def list_incident_types(db: AsyncSession = Depends(get_db)):
-    """Catálogo oficial de tipos de incidente de SKYLAB (PROV0000–PROV8012), agrupado por categoría."""
+    """Catálogo oficial de tipos de incidente (PROV0000–PROV8012), agrupado por categoría."""
     return await supplier_service.tipos_incidente(db)

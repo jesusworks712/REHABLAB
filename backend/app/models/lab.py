@@ -19,9 +19,9 @@ def _user_fk(nullable: bool = True):
     return mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=nullable)
 
 
-# ---------------------------------------------------------------- Incidentes de proveedor (SKYLAB)
+# ---------------------------------------------------------------- Tipos de incidente de proveedor
 class IncidentType(Base):
-    """Catálogo oficial de tipos de incidente de SKYLAB (PROV0000–PROV8012). Migración 008."""
+    """Catálogo oficial de tipos de incidente (PROV0000–PROV8012). Migración 008."""
 
     __tablename__ = "incident_types"
 

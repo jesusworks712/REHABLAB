@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import clsx from 'clsx';
-import { ArrowLeft, Loader2, Mail, Plus, X } from 'lucide-react';
+import { ArrowLeft, Camera, Download, Loader2, Mail, Paperclip, Plus, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Link, useParams } from 'react-router-dom';
 
@@ -11,16 +11,17 @@ import FormField from '@/components/ui/FormField';
 import SelectField from '@/components/ui/SelectField';
 import { useAuth } from '@/hooks/useAuth';
 import { useReportIncident, useSupplier } from '@/hooks/usePurchasing';
+import { supplierService } from '@/services/api';
 import { getErrorMessage } from '@/lib/errors';
 import { emptyToNull } from '@/lib/forms';
 import { LAB_TIMEZONE, formatDate, formatDateTime, todayBogota } from '@/lib/format';
 import { permissions } from '@/lib/permissions';
-import SkylabTypeFields from '@/components/suppliers/SkylabTypeFields';
+import IncidentTypeFields from '@/components/suppliers/IncidentTypeFields';
 import { INCIDENT_SEVERITY, INCIDENT_TYPES, IncidentSeverityBadge } from '@/lib/purchasing';
-import type { IncidentSeverity, SkylabCategory, SupplierDetail, SupplierIncident } from '@/types';
+import type { EvidenceFile, IncidentCategory, IncidentSeverity, SupplierDetail, SupplierIncident } from '@/types';
 import { PageSkeleton } from '@/components/ui/Skeleton';
 
-/** Categoría SKYLAB de un incidente; los antiguos sin código quedan en "otro". */
+/** Categoría de un incidente; los antiguos sin código quedan en "otro". */
 type CategoryFilter = 'Oportunidad' | 'Calidad' | 'otro';
 const categoryOf = (i: SupplierIncident): CategoryFilter =>
   i.incident_category === 'Oportunidad' || i.incident_category === 'Calidad' ? i.incident_category : 'otro';
@@ -28,9 +29,96 @@ const categoryOf = (i: SupplierIncident): CategoryFilter =>
 /** Fecha (AAAA-MM-DD) de un instante en hora de Bogotá. */
 const bogotaDay = (iso: string) => new Intl.DateTimeFormat('en-CA', { timeZone: LAB_TIMEZONE }).format(new Date(iso));
 
+const IMG_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+
+function EvidenceSection({ supplierId, incident, canUpload, onUploaded }: {
+  supplierId: number;
+  incident: SupplierIncident;
+  canUpload: boolean;
+  onUploaded: () => void;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+  const files = incident.evidence_files ?? [];
+
+  const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploading(true);
+    try {
+      await supplierService.uploadEvidence(supplierId, incident.id, file);
+      toast.success('Evidencia subida');
+      onUploaded();
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    } finally {
+      setUploading(false);
+      if (inputRef.current) inputRef.current.value = '';
+    }
+  };
+
+  const handleDownload = async (ev: EvidenceFile) => {
+    try {
+      await supplierService.downloadEvidence(supplierId, incident.id, ev);
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    }
+  };
+
+  if (!files.length && !canUpload) return null;
+
+  return (
+    <div className="mt-2">
+      {files.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {files.map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              onClick={() => handleDownload(f)}
+              className="group flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-xs text-slate-600 hover:border-primary-300 hover:bg-primary-50 hover:text-primary-700"
+              title={`${f.file_name} · ${(f.size_bytes / 1024).toFixed(0)} KB${f.caption ? ` · ${f.caption}` : ''}`}
+            >
+              {IMG_TYPES.has(f.content_type) ? (
+                <Camera className="h-3.5 w-3.5 text-slate-400 group-hover:text-primary-500" aria-hidden />
+              ) : (
+                <Paperclip className="h-3.5 w-3.5 text-slate-400 group-hover:text-primary-500" aria-hidden />
+              )}
+              <span className="max-w-[10rem] truncate">{f.file_name}</span>
+              <Download className="h-3 w-3 opacity-0 group-hover:opacity-100" aria-hidden />
+            </button>
+          ))}
+        </div>
+      )}
+      {canUpload && (
+        <label className={clsx(
+          'mt-1 inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-xs',
+          'text-primary-600 hover:bg-primary-50',
+          uploading && 'pointer-events-none opacity-50',
+        )}>
+          <input
+            ref={inputRef}
+            type="file"
+            className="sr-only"
+            accept="image/jpeg,image/png,image/webp,application/pdf"
+            onChange={handleUpload}
+            disabled={uploading}
+          />
+          {uploading ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+          ) : (
+            <Camera className="h-3.5 w-3.5" aria-hidden />
+          )}
+          {uploading ? 'Subiendo…' : 'Adjuntar foto'}
+        </label>
+      )}
+    </div>
+  );
+}
+
 function IncidentForm({ supplier, onDone }: { supplier: SupplierDetail; onDone: () => void }) {
   const report = useReportIncident();
-  const [category, setCategory] = useState<SkylabCategory | ''>('');
+  const [category, setCategory] = useState<IncidentCategory | ''>('');
   const [typeId, setTypeId] = useState('');
   const [severity, setSeverity] = useState<IncidentSeverity | ''>('');
   const [description, setDescription] = useState('');
@@ -46,7 +134,7 @@ function IncidentForm({ supplier, onDone }: { supplier: SupplierDetail; onDone: 
     e.preventDefault();
     const errs: Record<string, string> = {};
     if (!category) errs.category = 'Elige Oportunidad o Calidad';
-    if (!typeId) errs.type = 'Elige el sub criterio de SKYLAB';
+    if (!typeId) errs.type = 'Elige el sub criterio del incidente';
     if (!severity) errs.severity = 'Elige la severidad';
     if (description.trim().length < 5) errs.description = 'Describe qué pasó (mínimo 5 caracteres)';
     if (dueDate && dueDate < todayBogota()) errs.dueDate = 'La fecha límite no puede ser pasada';
@@ -83,7 +171,7 @@ function IncidentForm({ supplier, onDone }: { supplier: SupplierDetail; onDone: 
         </button>
       </div>
       <div className="grid gap-4 md:grid-cols-4">
-        <SkylabTypeFields
+        <IncidentTypeFields
           category={category}
           typeId={typeId}
           onCategoryChange={setCategory}
@@ -144,7 +232,7 @@ function IncidentForm({ supplier, onDone }: { supplier: SupplierDetail; onDone: 
   );
 }
 
-/** Incidentes de un proveedor (calidad y oportunidad, como en SKYLAB), con registro en la misma página. */
+/** Incidentes de un proveedor (calidad y oportunidad), con registro en la misma página. */
 export default function SupplierIncidentsPage() {
   const { id } = useParams();
   const supplierId = Number(id);
@@ -214,7 +302,7 @@ export default function SupplierIncidentsPage() {
             options={[
               { value: 'Oportunidad', label: 'Oportunidad' },
               { value: 'Calidad', label: 'Calidad' },
-              { value: 'otro', label: 'Sin código SKYLAB (anteriores)' },
+              { value: 'otro', label: 'Sin código (anteriores)' },
             ]}
           />
           <FormField label="Desde" type="date" value={from} onChange={setFrom} max={to || undefined} />
@@ -239,7 +327,7 @@ export default function SupplierIncidentsPage() {
               <tr>
                 <th scope="col" className="px-4 py-3">Fecha</th>
                 <th scope="col" className="px-4 py-3">Categoría</th>
-                <th scope="col" className="px-4 py-3">Código y sub criterio SKYLAB</th>
+                <th scope="col" className="px-4 py-3">Código y sub criterio</th>
                 <th scope="col" className="px-4 py-3">Descripción</th>
                 <th scope="col" className="px-4 py-3">Estado</th>
                 <th scope="col" className="px-4 py-3">Acción correctiva</th>
@@ -283,6 +371,12 @@ export default function SupplierIncidentsPage() {
                           {i.lot_number && <Badge tone="neutral">Lote {i.lot_number}</Badge>}
                         </p>
                       )}
+                      <EvidenceSection
+                        supplierId={s.id}
+                        incident={i}
+                        canUpload={canReport}
+                        onUploaded={() => supplier.refetch()}
+                      />
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex flex-col items-start gap-1">

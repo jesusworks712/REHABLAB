@@ -95,7 +95,7 @@ async def reporte_inventario_valorizado(db: AsyncSession) -> Report:
                 group_by="section_name",
                 columns=[
                     Col("Código interno", "internal_code", width=14),
-                    Col("Código SKYLAB", "skylab_code", width=14),
+                    Col("Código referencia", "skylab_code", width=14),
                     Col("Producto", "product_name", width=40),
                     Col("Unidad", "unit", width=9),
                     Col("Stock actual", "total_stock", "qty"),
@@ -430,7 +430,7 @@ async def sugerencia_pedidos(db: AsyncSession) -> Report:
                 columns=[
                     Col("Producto", "product_name", width=34),
                     Col("Código", "internal_code", width=12),
-                    Col("Código SKYLAB", "skylab_code", width=14),
+                    Col("Código referencia", "skylab_code", width=14),
                     Col("Unidad", "unit", width=9),
                     Col("Existencias", "physical_stock", "qty"),
                     Col("Vencido o vence < 30 días", "not_useful", "qty", width=14),

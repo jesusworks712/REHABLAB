@@ -58,11 +58,11 @@ def texto_vencimiento_lote(
     cant = f"{cantidad:g} {unidad or 'unidades'}"
     if dias < 0:
         return (
-            f"{producto} — lote {lote} VENCIDO",
+            _truncar_titulo(f"{producto} — lote {lote} VENCIDO"),
             f"VENCIDO: El lote {lote} venció el {fecha}. Debe descartarse. Pérdida: {_cop(valor)} ({cant}).",
         )
     cuando = "vence HOY" if dias == 0 else f"vence en {dias} {'día' if dias == 1 else 'días'}"
-    title = f"{producto} — lote {lote} {cuando}"
+    title = _truncar_titulo(f"{producto} — lote {lote} {cuando}")
     if dias <= settings.ALERT_EXPIRY_CRITICAL_DAYS:
         return title, (
             f"URGENTE: El lote {lote} {cuando} ({fecha}). Valor en riesgo: {_cop(valor)} ({cant}). "
@@ -82,6 +82,10 @@ async def _alertas_abiertas(db: AsyncSession, alert_type: str, key: str) -> dict
         select(Alert).where(Alert.alert_type == alert_type, Alert.status.in_(ESTADOS_ABIERTOS))
     )
     return {getattr(a, key): a for a in result.scalars().all() if getattr(a, key) is not None}
+
+
+def _truncar_titulo(title: str, maximo: int = 295) -> str:
+    return title[:maximo] + "…" if len(title) > maximo else title
 
 
 def _aplicar(alerta: Alert, severity: str, title: str, message: str) -> bool:
@@ -193,7 +197,7 @@ async def generar_alertas_stock_minimo(db: AsyncSession) -> AlertGenerationResul
         util, fisico, minimo = float(row["useful"]), float(row["physical"]), float(row["stock_minimum"])
         unidad = f" {row['unit']}" if row["unit"] else ""
         severity = "critical" if util <= 0 else "high"
-        title = (
+        title = _truncar_titulo(
             f"{row['product_name']} — SIN STOCK ÚTIL"
             if util <= 0
             else f"{row['product_name']} — bajo stock mínimo"
@@ -257,10 +261,10 @@ async def generar_alertas_invima(db: AsyncSession) -> AlertGenerationResult:
         fecha = p.invima_expiry_date.strftime("%d/%m/%Y")
         severity = _severidad_vencimiento(dias)
         if dias < 0:
-            title = f"{p.name} — registro INVIMA VENCIDO"
+            title = _truncar_titulo(f"{p.name} — registro INVIMA VENCIDO")
             message = f"El registro {p.invima_registry} venció el {fecha}. No se debe usar sin registro vigente (Res. 3100 de 2019)."
         else:
-            title = f"{p.name} — registro INVIMA vence en {dias} días"
+            title = _truncar_titulo(f"{p.name} — registro INVIMA vence en {dias} días")
             message = f"El registro {p.invima_registry} vence el {fecha}. Solicita al proveedor la renovación."
         existente = abiertas.get(p.id)
         if existente is None:

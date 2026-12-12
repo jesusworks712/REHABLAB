@@ -5,7 +5,7 @@ Siempre en dos pasos: vista previa (qué se crearía, qué ya existe y qué tien
 confirmación. Al confirmar solo se crean las filas válidas y nuevas.
 
 No se crean duplicados por nombres distintos del mismo producto: un producto ya existe si
-coincide el código interno, el código SKYLAB o el nombre normalizado (sin tildes, mayúsculas
+coincide el código interno, el código de referencia o el nombre normalizado (sin tildes, mayúsculas
 ni signos). Lo que ya existe no se modifica.
 
 Stock inicial: cada fila es un lote con su saldo a la fecha del conteo; crea el lote y su
@@ -50,7 +50,7 @@ COLUMNAS: dict[str, list[tuple[str, tuple[str, ...], bool, str]]] = {
     "products": [
         ("name", ("nombre", "producto", "nombre producto", "descripcion", "reactivo", "insumo"), True, "Glucosa liquiform 2x250 ml"),
         ("internal_code", ("codigo interno", "codigo", "cod interno", "referencia interna"), False, "QUI-099"),
-        ("skylab_code", ("codigo skylab", "skylab", "cod skylab"), False, "SKY-12345"),
+        ("skylab_code", ("codigo referencia", "cod referencia", "referencia"), False, "REF-12345"),
         ("generic_name", ("nombre generico", "generico"), False, "Glucosa"),
         ("brand", ("marca", "fabricante"), False, "Labtest"),
         ("presentation", ("presentacion",), False, "Kit 2 x 250 ml"),
@@ -120,12 +120,12 @@ def plantilla(tipo: Tipo) -> bytes:
     if tipo == "products":
         ayuda.append(["Sección: nombre o código (QUI, HEM…). Unidad: abreviatura (ml, und, test) o nombre."])
         ayuda.append(["Rendimiento: unidades de medida que trae cada presentación (p. ej. kit de 100 pruebas → 100)."])
-        ayuda.append(["Un producto que ya existe (mismo código interno, código SKYLAB o nombre) no se duplica ni se modifica."])
+        ayuda.append(["Un producto que ya existe (mismo código interno, código de referencia o nombre) no se duplica ni se modifica."])
     if tipo == "recipes":
-        ayuda.append(["Producto: código interno, código SKYLAB o nombre exacto. Cantidad en la unidad del producto."])
+        ayuda.append(["Producto: código interno, código de referencia o nombre exacto. Cantidad en la unidad del producto."])
     if tipo == "lots":
         ayuda.append(["Una fila por lote con el saldo contado. Saldo y costo unitario en la unidad del producto (prueba, ml…)."])
-        ayuda.append(["Producto: código interno, código SKYLAB o nombre exacto; debe existir (cárguelo antes en «Productos»)."])
+        ayuda.append(["Producto: código interno, código de referencia o nombre exacto; debe existir (cárguelo antes en «Productos»)."])
         ayuda.append(["Bodega y proveedor: nombre o código tal como están en el sistema. Un lote ya registrado no se modifica."])
     ayuda["A1"].font = Font(bold=True, size=13)
     ayuda.column_dimensions["A"].width = 28
@@ -182,7 +182,7 @@ async def _productos(db: AsyncSession, filas: list[dict]) -> list[dict]:
     existentes = (await db.execute(select(Product.name, Product.internal_code, Product.skylab_code))).all()
     nombres = {normalizar(n) for n, _, _ in existentes}
     codigos = {normalizar(c) for _, c, _ in existentes if c}
-    skylab = {normalizar(s) for _, _, s in existentes if s}
+    ref_codes = {normalizar(s) for _, _, s in existentes if s}
     vistos_nombre, vistos_codigo = set(), set()
     out = []
     for i, f in enumerate(filas, start=2):
@@ -191,7 +191,7 @@ async def _productos(db: AsyncSession, filas: list[dict]) -> list[dict]:
             out.append(_fila(i, "error", "—", "Falta el nombre"))
             continue
         n, code, sky = normalizar(nombre), texto(f.get("internal_code")), texto(f.get("skylab_code"))
-        if n in nombres or (code and normalizar(code) in codigos) or (sky and normalizar(sky) in skylab):
+        if n in nombres or (code and normalizar(code) in codigos) or (sky and normalizar(sky) in ref_codes):
             out.append(_fila(i, "existe", nombre, "Ya existe en el catálogo (mismo nombre o código): no se modifica"))
             continue
         if n in vistos_nombre or (code and normalizar(code) in vistos_codigo):
@@ -330,7 +330,7 @@ async def _recetas(db: AsyncSession, filas: list[dict]) -> list[dict]:
 
 
 async def _productos_por_clave(db: AsyncSession) -> tuple[dict[str, set[int]], dict[int, str]]:
-    """Productos activos indexados por nombre, código interno y código SKYLAB normalizados."""
+    """Productos activos indexados por nombre, código interno y código de referencia normalizados."""
     prods = (await db.execute(select(Product.id, Product.name, Product.internal_code, Product.skylab_code)
                               .where(Product.is_active.is_(True)))).all()
     por_clave: dict[str, set[int]] = {}
