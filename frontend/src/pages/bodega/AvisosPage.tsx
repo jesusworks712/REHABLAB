@@ -27,6 +27,7 @@ const KIND: Record<SupplyNotice['kind'], { label: string; tone: BadgeTone }> = {
   por_agotarse: { label: 'Se está acabando', tone: 'warning' },
   faltante: { label: 'Hace falta pedir', tone: 'danger' },
   factura: { label: 'Factura recibida', tone: 'info' },
+  factura_bacteriologo: { label: 'Llegaron reactivos', tone: 'success' },
   pedido_aprobacion: { label: 'Pedido por aprobar', tone: 'info' },
   otro: { label: 'Aviso', tone: 'neutral' },
 };
@@ -34,6 +35,7 @@ const DESTINO: Record<string, string> = {
   auxiliar: 'bodega',
   coordinador: 'coordinación',
   estadistica: 'estadística',
+  bacteriologo: 'bacteriólogo',
 };
 
 function useRefresh() {
@@ -206,6 +208,11 @@ function Aviso({ n, onAttend, onEscalate }: { n: SupplyNotice; onAttend: () => v
           >
             <Download className="h-3.5 w-3.5" aria-hidden /> Descargar factura {n.invoice_number ?? ''}
           </button>
+        )}
+        {n.kind === 'factura_bacteriologo' && (
+          <Link to="/kardex" className="inline-flex items-center gap-1 font-medium text-primary-700 hover:underline">
+            Ir a mi Kardex <ArrowUpRight className="h-3.5 w-3.5" aria-hidden />
+          </Link>
         )}
       </div>
       {!abierto && (

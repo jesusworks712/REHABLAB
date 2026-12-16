@@ -16,9 +16,9 @@ import uuid
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.lab import PurchaseInvoice, SupplyNotice
+from app.models.lab import BacteriologistSection, PurchaseInvoice, SupplyNotice
 from app.models.product import LabSection, MeasurementUnit, Product
-from app.models.purchase import PurchaseOrder
+from app.models.purchase import PurchaseOrder, PurchaseOrderItem
 from app.models.user import User
 from app.schemas.lab import NoticeCreate
 from app.services.audit_service import nombre_usuario, registrar_auditoria
@@ -32,6 +32,7 @@ DESTINOS: dict[str, tuple[str, ...]] = {
     "por_agotarse": ("auxiliar",),
     "faltante": ("coordinador", "estadistica"),
     "factura": ("estadistica", "coordinador"),
+    "factura_bacteriologo": ("bacteriologo",),
     "pedido_aprobacion": ("coordinador",),
 }
 QUIEN_CREA: dict[str, tuple[str, ...]] = {
@@ -39,6 +40,7 @@ QUIEN_CREA: dict[str, tuple[str, ...]] = {
     "faltante": ("admin", "coordinador", "auxiliar"),
 }
 ETIQUETAS = {"por_agotarse": "se está acabando", "faltante": "hace falta pedir", "factura": "factura recibida",
+             "factura_bacteriologo": "llegaron reactivos para tu sección",
              "pedido_aprobacion": "pedido pendiente de aprobación", "otro": "aviso"}
 
 
@@ -46,10 +48,17 @@ def _puede_atender(n: SupplyNotice, actor: User) -> bool:
     return n.status == "abierto" and (actor.role == "admin" or actor.role in (n.target_roles or []))
 
 
-def _visible(actor: User):
+def _visible(actor: User, mis_secciones: list[int] | None = None):
     if actor.role == "admin":
         return True
-    return or_(SupplyNotice.target_roles.any(actor.role), SupplyNotice.created_by == actor.id)
+    base = or_(SupplyNotice.target_roles.any(actor.role), SupplyNotice.created_by == actor.id)
+    if actor.role == "bacteriologo" and mis_secciones is not None:
+        return or_(
+            base & (SupplyNotice.kind != "factura_bacteriologo"),
+            (SupplyNotice.kind == "factura_bacteriologo") & SupplyNotice.section_id.in_(mis_secciones),
+            SupplyNotice.created_by == actor.id,
+        )
+    return base
 
 
 async def _filas(db: AsyncSession, avisos: list[SupplyNotice], actor: User) -> list[dict]:
@@ -103,24 +112,32 @@ async def _filas(db: AsyncSession, avisos: list[SupplyNotice], actor: User) -> l
     return out
 
 
+async def _secciones_bact(db: AsyncSession, actor: User) -> list[int] | None:
+    if actor.role != "bacteriologo":
+        return None
+    rows = await secciones_de(db, actor.id)
+    return [s["id"] for s in rows]
+
+
 async def listar(db: AsyncSession, actor: User, status: str | None = None, box: str = "recibidos") -> list[dict]:
-    q = select(SupplyNotice).where(_visible(actor))
+    mis = await _secciones_bact(db, actor)
+    q = select(SupplyNotice).where(_visible(actor, mis))
     if box == "recibidos" and actor.role != "admin":
         q = q.where(SupplyNotice.target_roles.any(actor.role))
     elif box == "enviados":
         q = q.where(SupplyNotice.created_by == actor.id)
     if status:
         q = q.where(SupplyNotice.status == status)
-    # abiertos e importantes primero, luego lo más reciente
     q = q.order_by((SupplyNotice.status == "abierto").desc(), (SupplyNotice.priority == "importante").desc(),
                    SupplyNotice.created_at.desc()).limit(300)
     return await _filas(db, list((await db.scalars(q)).all()), actor)
 
 
 async def abiertos(db: AsyncSession, actor: User) -> dict:
+    mis = await _secciones_bact(db, actor)
     q = select(SupplyNotice.priority).where(SupplyNotice.status == "abierto")
     if actor.role != "admin":
-        q = q.where(SupplyNotice.target_roles.any(actor.role))
+        q = q.where(_visible(actor, mis))
     pr = (await db.scalars(q)).all()
     return {"open": len(pr), "important": sum(1 for p in pr if p == "importante")}
 
@@ -172,6 +189,96 @@ async def crear_factura(db: AsyncSession, invoice: PurchaseInvoice, order_number
            + (f" del pedido {order_number}" if order_number else "") + (f". Nota: {invoice.notes}" if invoice.notes else "."))
     await _crear(db, kind="factura", message=msg, user_id=user_id, purchase_order_id=invoice.purchase_order_id,
                  invoice_id=invoice.id)
+
+
+async def notificar_bacteriologos_factura(db: AsyncSession, invoice: PurchaseInvoice,
+                                          order: PurchaseOrder, user_id: uuid.UUID) -> None:
+    """Al subir factura de un pedido recibido, avisa a cada bacteriólogo qué reactivos le llegaron
+    para que registre el ingreso en su Kardex (flujo de Jair: «les paso las facturas y ellos los
+    ingresan al Kardex»)."""
+    items = (await db.execute(
+        select(PurchaseOrderItem.quantity_received, Product.name, Product.section_id)
+        .join(Product, Product.id == PurchaseOrderItem.product_id)
+        .where(PurchaseOrderItem.order_id == order.id, PurchaseOrderItem.quantity_received > 0)
+    )).all()
+    if not items:
+        return
+
+    por_seccion: dict[int, list[str]] = {}
+    for qty, nombre, sec_id in items:
+        if sec_id is not None:
+            por_seccion.setdefault(sec_id, []).append(f"- {nombre} ({qty:g})")
+
+    if not por_seccion:
+        return
+
+    secciones = dict((await db.execute(
+        select(LabSection.id, LabSection.name).where(LabSection.id.in_(por_seccion.keys()))
+    )).all())
+
+    bacteriologos = (await db.execute(
+        select(BacteriologistSection.user_id, BacteriologistSection.section_id)
+        .where(BacteriologistSection.section_id.in_(por_seccion.keys()))
+    )).all()
+
+    por_usuario: dict[uuid.UUID, list[int]] = {}
+    for uid, sid in bacteriologos:
+        por_usuario.setdefault(uid, []).append(sid)
+
+    quien = await nombre_usuario(db, user_id)
+    factura_ref = invoice.invoice_number or invoice.file_name
+    for sec_id, lineas in por_seccion.items():
+        sec_name = secciones.get(sec_id, "Sección")
+        detalle = "\n".join(lineas)
+        msg = (f"{quien} subió la factura {factura_ref} del pedido {order.order_number}. "
+               f"Llegaron reactivos para {sec_name}, registra el ingreso en tu Kardex:\n{detalle}")
+        n = SupplyNotice(
+            kind="factura_bacteriologo", priority="importante",
+            target_roles=["bacteriologo"], message=msg.strip(),
+            section_id=sec_id, purchase_order_id=order.id, invoice_id=invoice.id,
+            created_by=user_id,
+        )
+        db.add(n)
+    await db.flush()
+
+
+async def enviar_factura_a_bacteriologo(db: AsyncSession, invoice_id: int, bacteriologo_id: uuid.UUID,
+                                        actor: User) -> dict:
+    """Jair envía manualmente una factura a un bacteriólogo desde la supervisión de Kardex."""
+    invoice = await db.get(PurchaseInvoice, invoice_id)
+    if invoice is None:
+        raise NotFoundError("Factura no encontrada")
+    bact = await db.get(User, bacteriologo_id)
+    if bact is None or bact.role != "bacteriologo":
+        raise BusinessRuleError("El destinatario debe ser un bacteriólogo")
+
+    secs = await secciones_de(db, bacteriologo_id)
+    sec_names = ", ".join(s["name"] for s in secs) if secs else "sus secciones"
+    sec_id = secs[0]["id"] if secs else None
+
+    factura_ref = invoice.invoice_number or invoice.file_name
+    order_number = None
+    if invoice.purchase_order_id:
+        order_number = await db.scalar(
+            select(PurchaseOrder.order_number).where(PurchaseOrder.id == invoice.purchase_order_id))
+
+    msg = (f"{actor.full_name} te envió la factura {factura_ref}"
+           + (f" del pedido {order_number}" if order_number else "")
+           + f". Revísala y registra el ingreso en tu Kardex ({sec_names}).")
+    n = SupplyNotice(
+        kind="factura_bacteriologo", priority="importante",
+        target_roles=["bacteriologo"], message=msg.strip(),
+        section_id=sec_id, purchase_order_id=invoice.purchase_order_id,
+        invoice_id=invoice.id, created_by=actor.id,
+    )
+    db.add(n)
+    await db.flush()
+    await registrar_auditoria(
+        db, user_id=actor.id, action="notify", entity_type="supply_notice", entity_id=n.id,
+        new_values={"factura": factura_ref, "bacteriologo": bact.full_name},
+        description=f"{actor.full_name} envió la factura {factura_ref} a {bact.full_name} para ingreso en Kardex",
+    )
+    return (await _filas(db, [n], actor))[0]
 
 
 async def crear_pedido_aprobacion(db: AsyncSession, order_id: int, order_number: str,

@@ -76,6 +76,8 @@ async def subir(db: AsyncSession, *, content: bytes, file_name: str, content_typ
     await db.flush()
     numero = pedido.order_number if pedido else None
     await notice_service.crear_factura(db, f, numero, user_id)
+    if pedido and pedido.status in ("parcialmente_recibido", "recibido"):
+        await notice_service.notificar_bacteriologos_factura(db, f, pedido, user_id)
     quien = await nombre_usuario(db, user_id)
     await registrar_auditoria(
         db, user_id=user_id, action="upload",

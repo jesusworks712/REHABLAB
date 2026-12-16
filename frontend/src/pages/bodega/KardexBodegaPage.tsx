@@ -1,15 +1,17 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { CloudOff, FileSpreadsheet, RefreshCw, Save, Upload } from 'lucide-react';
+import { CloudOff, Download, FileSpreadsheet, Plus, RefreshCw, Save, Search, Upload } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 import Badge from '@/components/ui/Badge';
 import ConfirmModal from '@/components/ui/ConfirmModal';
+import Modal from '@/components/ui/Modal';
 import { currentMonth, shiftMonth } from '@/components/ui/MonthPicker';
 import PageHeader from '@/components/ui/PageHeader';
 import { getErrorMessage } from '@/lib/errors';
 import { formatNumber } from '@/lib/format';
+import api from '@/services/api';
 import { kardexBodegaService } from '@/services/bodegaApi';
 import type { KardexDraftRow, KardexImportResult } from '@/types';
 
@@ -84,6 +86,242 @@ function RowEditor({
   );
 }
 
+// ── Mapeo hoja ↔ product_type (igual que kardex_draft_service.py) ────────────
+
+const TIPO_A_HOJA: Record<string, Hoja> = {
+  reactivo: 'REACTIVOS',
+  reactivo_auxiliar: 'REACTIVOS',
+  control: 'REACTIVOS',
+  calibrador: 'REACTIVOS',
+  diluyente: 'REACTIVOS',
+  solucion_lavado: 'REACTIVOS',
+  insumo: 'INSUMOS',
+};
+
+function hojaDeProducto(pt: string | null | undefined, genericName: string | null | undefined): Hoja {
+  const gn = genericName?.toUpperCase();
+  if (gn && (HOJAS as readonly string[]).includes(gn)) return gn as Hoja;
+  return TIPO_A_HOJA[pt ?? ''] ?? 'INSUMOS';
+}
+
+// ── Modal para agregar producto ─────────────────────────────────────────────
+
+interface SimpleLot { id: number; lot_number: string; expiry_date: string | null; current_quantity: number }
+interface SimpleProduct { id: number; name: string; product_type: string | null; generic_name: string | null; invima_registry: string | null }
+
+function AddProductModal({
+  open,
+  targetTab,
+  existingKeys,
+  onAdd,
+  onClose,
+}: {
+  open: boolean;
+  targetTab: Hoja;
+  existingKeys: Set<string>;
+  onAdd: (rows: KardexDraftRow[]) => void;
+  onClose: () => void;
+}) {
+  const [search, setSearch] = useState('');
+  const [products, setProducts] = useState<SimpleProduct[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [selectedProduct, setSelectedProduct] = useState<SimpleProduct | null>(null);
+  const [lots, setLots] = useState<SimpleLot[]>([]);
+  const [lotsLoading, setLotsLoading] = useState(false);
+  const [selectedLots, setSelectedLots] = useState<number[]>([]);
+  const [addWithoutLot, setAddWithoutLot] = useState(false);
+
+  const doSearch = async () => {
+    if (search.trim().length < 2) return;
+    setLoading(true);
+    try {
+      const res = await api.get<{ data: SimpleProduct[] }>('/products/', { params: { search: search.trim(), per_page: 20 } });
+      setProducts(res.data.data ?? []);
+    } catch { setProducts([]); }
+    setLoading(false);
+  };
+
+  const selectProduct = async (p: SimpleProduct) => {
+    setSelectedProduct(p);
+    setSelectedLots([]);
+    setAddWithoutLot(false);
+    setLotsLoading(true);
+    try {
+      const res = await api.get<SimpleLot[]>('/lots/', { params: { product_id: p.id, include_expired: false } });
+      const available = res.data.filter((l) => l.current_quantity > 0 && !existingKeys.has(`${p.name}__${l.lot_number}`));
+      setLots(available);
+    } catch { setLots([]); }
+    setLotsLoading(false);
+  };
+
+  const toggleLot = (id: number) =>
+    setSelectedLots((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+
+  const handleAdd = () => {
+    if (!selectedProduct) return;
+    const newRows: KardexDraftRow[] = [];
+
+    if (addWithoutLot || (lots.length === 0 && selectedLots.length === 0)) {
+      newRows.push({
+        hoja: targetTab,
+        nombre: selectedProduct.name,
+        lote: 'S/L',
+        vencimiento: null,
+        invima: selectedProduct.invima_registry ?? '',
+        fabricante: '',
+        proveedor: '',
+        saldo_anterior: 0,
+        total_entradas: 0,
+        total_salidas: 0,
+        dias_entradas: {},
+        dias_salidas: {},
+      });
+    } else {
+      for (const lotId of selectedLots) {
+        const lot = lots.find((l) => l.id === lotId);
+        if (!lot) continue;
+        newRows.push({
+          hoja: targetTab,
+          nombre: selectedProduct.name,
+          lote: lot.lot_number,
+          vencimiento: lot.expiry_date,
+          invima: selectedProduct.invima_registry ?? '',
+          fabricante: '',
+          proveedor: '',
+          saldo_anterior: lot.current_quantity,
+          total_entradas: 0,
+          total_salidas: 0,
+          dias_entradas: {},
+          dias_salidas: {},
+        });
+      }
+    }
+
+    if (newRows.length > 0) onAdd(newRows);
+    setSearch('');
+    setProducts([]);
+    setSelectedProduct(null);
+    setLots([]);
+    setSelectedLots([]);
+    setAddWithoutLot(false);
+    onClose();
+  };
+
+  const reset = () => {
+    setSearch('');
+    setProducts([]);
+    setSelectedProduct(null);
+    setLots([]);
+    setSelectedLots([]);
+    setAddWithoutLot(false);
+  };
+
+  return (
+    <Modal
+      open={open}
+      onClose={() => { reset(); onClose(); }}
+      title={`Agregar producto a ${targetTab}`}
+      description="Busca un producto del catálogo y selecciona los lotes que quieres agregar al Kardex."
+      footer={
+        <>
+          <button type="button" className="btn-secondary" onClick={() => { reset(); onClose(); }}>
+            Cancelar
+          </button>
+          <button
+            type="button"
+            className="btn-primary"
+            disabled={!selectedProduct || (!addWithoutLot && selectedLots.length === 0 && lots.length > 0)}
+            onClick={handleAdd}
+          >
+            Agregar
+          </button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        {/* Buscador */}
+        <div className="flex gap-2">
+          <div className="relative flex-1">
+            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && doSearch()}
+              placeholder="Nombre del producto..."
+              className="w-full rounded-lg border border-slate-200 py-2 pl-9 pr-3 text-sm focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
+            />
+          </div>
+          <button type="button" className="btn-secondary" onClick={doSearch} disabled={loading}>
+            {loading ? 'Buscando...' : 'Buscar'}
+          </button>
+        </div>
+
+        {/* Lista de productos */}
+        {!selectedProduct && products.length > 0 && (
+          <div className="max-h-48 overflow-y-auto rounded-lg border border-slate-200">
+            {products.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => selectProduct(p)}
+                className="flex w-full items-center gap-2 border-b border-slate-100 px-3 py-2 text-left text-sm hover:bg-slate-50 last:border-0"
+              >
+                <span className="font-medium text-slate-900">{p.name}</span>
+                <span className="ml-auto rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-500">
+                  {hojaDeProducto(p.product_type, p.generic_name)}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* Producto seleccionado → elegir lotes */}
+        {selectedProduct && (
+          <div className="space-y-3">
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-medium text-slate-900">{selectedProduct.name}</span>
+              <button type="button" className="text-xs text-accent-600 hover:underline" onClick={() => { setSelectedProduct(null); setLots([]); }}>
+                Cambiar
+              </button>
+            </div>
+
+            {lotsLoading ? (
+              <p className="text-sm text-slate-500">Cargando lotes...</p>
+            ) : lots.length === 0 ? (
+              <div className="space-y-2">
+                <p className="text-sm text-slate-500">Este producto no tiene lotes disponibles (o ya todos estan en el Kardex).</p>
+                <label className="flex cursor-pointer items-center gap-2 text-sm text-slate-700">
+                  <input type="checkbox" checked={addWithoutLot} onChange={(e) => setAddWithoutLot(e.target.checked)}
+                    className="h-4 w-4 rounded border-slate-300 text-primary-600 focus:ring-primary-500" />
+                  Agregar sin lote (S/L)
+                </label>
+              </div>
+            ) : (
+              <div className="max-h-40 space-y-1.5 overflow-y-auto rounded-lg border border-slate-200 p-3">
+                {lots.map((l) => (
+                  <label key={l.id} className="flex cursor-pointer items-center gap-2 rounded px-1 py-0.5 hover:bg-slate-50">
+                    <input
+                      type="checkbox"
+                      checked={selectedLots.includes(l.id)}
+                      onChange={() => toggleLot(l.id)}
+                      className="h-4 w-4 rounded border-slate-300 text-primary-600 focus:ring-primary-500"
+                    />
+                    <span className="text-sm text-slate-900">Lote {l.lot_number}</span>
+                    <span className="text-xs text-slate-500">
+                      Venc. {l.expiry_date ? l.expiry_date.slice(0, 7) : 'N/A'} — Stock: {formatNumber(l.current_quantity)}
+                    </span>
+                  </label>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
 // ── Resultado de importación ──────────────────────────────────────────────────
 
 function ImportResult({ result }: { result: KardexImportResult }) {
@@ -149,6 +387,7 @@ export default function KardexBodegaPage() {
   const [pendingExcelFile, setPendingExcelFile] = useState<File | null>(null);
   const [showExcelModal, setShowExcelModal] = useState(false);
   const [excelReplace, setExcelReplace] = useState(false);
+  const [showAddModal, setShowAddModal] = useState(false);
 
   // Upload Excel — vista previa
   const uploadPreviewMutation = useMutation({
@@ -230,6 +469,23 @@ export default function KardexBodegaPage() {
     triggerAutoSave();
   };
 
+  const existingKeys = useMemo(
+    () => new Set(localRows.map((r) => `${r.nombre}__${r.lote}`)),
+    [localRows],
+  );
+
+  const handleAddRows = (newRows: KardexDraftRow[]) => {
+    setLocalRows((prev) => [...prev, ...newRows]);
+    setDirty(true);
+    triggerAutoSave();
+    toast.success(`${newRows.length} fila(s) agregada(s)`);
+  };
+
+  const handleManualSave = () => {
+    if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
+    saveMutation.mutate();
+  };
+
   // Vista previa
   const previewMutation = useMutation({
     mutationFn: async () => {
@@ -305,6 +561,33 @@ export default function KardexBodegaPage() {
         )}
 
         <div className="ml-auto flex flex-wrap gap-2">
+          {/* Guardar manual */}
+          <button
+            type="button"
+            className="btn-secondary"
+            disabled={!dirty || saveMutation.isPending}
+            onClick={handleManualSave}
+            title="Guardar cambios ahora"
+          >
+            <Save className={clsx('h-4 w-4', saveMutation.isPending && 'animate-pulse')} />
+            Guardar
+          </button>
+
+          {/* Exportar a Excel */}
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={() => {
+              kardexBodegaService.exportExcel(period)
+                .then(() => toast.success('Excel descargado'))
+                .catch((e) => toast.error(getErrorMessage(e, 'No se pudo exportar')));
+            }}
+            title="Descargar este Kardex como Excel"
+          >
+            <Download className="h-4 w-4" />
+            Exportar Excel
+          </button>
+
           {/* Subir Excel de Jair (AD-LAB-FOK-01) */}
           <input
             ref={fileInputRef}
@@ -346,8 +629,8 @@ export default function KardexBodegaPage() {
         </div>
       </div>
 
-      {/* Tabs por categoría */}
-      <div className="flex flex-wrap gap-2" role="tablist">
+      {/* Tabs por categoría + agregar */}
+      <div className="flex flex-wrap items-center gap-2" role="tablist">
         {HOJAS.map((hoja) => {
           const count = localRows.filter((r) => r.hoja === hoja).length;
           return (
@@ -373,6 +656,15 @@ export default function KardexBodegaPage() {
             </button>
           );
         })}
+        {!isImported && (
+          <button
+            type="button"
+            className="ml-2 inline-flex items-center gap-1 rounded-lg border border-dashed border-slate-300 px-3 py-2 text-sm font-medium text-slate-600 hover:border-accent-400 hover:text-accent-700"
+            onClick={() => setShowAddModal(true)}
+          >
+            <Plus className="h-4 w-4" /> Agregar producto
+          </button>
+        )}
       </div>
 
       {/* Tabla editable */}
@@ -463,6 +755,15 @@ export default function KardexBodegaPage() {
           }
         />
       )}
+
+      {/* Modal para agregar producto */}
+      <AddProductModal
+        open={showAddModal}
+        targetTab={activeTab}
+        existingKeys={existingKeys}
+        onAdd={handleAddRows}
+        onClose={() => setShowAddModal(false)}
+      />
 
       {/* Modal de confirmación — Excel */}
       {showExcelModal && pendingExcelFile && (

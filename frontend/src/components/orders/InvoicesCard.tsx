@@ -12,7 +12,8 @@ import { getErrorMessage } from '@/lib/errors';
 import { emptyToNull } from '@/lib/forms';
 import { formatDateTime } from '@/lib/format';
 import { permissions } from '@/lib/permissions';
-import { invoiceService } from '@/services/bodegaApi';
+import { invoiceService, noticeService } from '@/services/bodegaApi';
+import { kardexService } from '@/services/labApi';
 import type { PurchaseInvoice } from '@/types';
 
 const ACCEPT = 'application/pdf,image/jpeg,image/png,image/webp';
@@ -27,6 +28,7 @@ export default function InvoicesCard({ orderId, title = 'Facturas' }: { orderId?
   const [file, setFile] = useState<File | null>(null);
   const [numero, setNumero] = useState('');
   const [nota, setNota] = useState('');
+  const [selectedBacts, setSelectedBacts] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
 
@@ -34,10 +36,22 @@ export default function InvoicesCard({ orderId, title = 'Facturas' }: { orderId?
     queryKey: ['invoices', orderId ?? 'all'],
     queryFn: async () => (await invoiceService.list(orderId)).data,
   });
+  const bacts = useQuery({
+    queryKey: ['bacteriologists'],
+    queryFn: async () => (await kardexService.bacteriologists()).data,
+    enabled: puedeSubir,
+  });
   const upload = useMutation({
     mutationFn: invoiceService.upload,
-    onSuccess: () => {
-      toast.success('Factura guardada; Elizabeth y coordinación reciben el aviso');
+    onSuccess: async (res) => {
+      const inv = res.data;
+      if (selectedBacts.length > 0) {
+        const promises = selectedBacts.map((bId) => noticeService.sendInvoice(inv.id, bId).catch(() => null));
+        await Promise.all(promises);
+        toast.success(`Factura guardada y enviada a ${selectedBacts.length} bacteriólogo(s)`);
+      } else {
+        toast.success('Factura guardada; Elizabeth y coordinación reciben el aviso');
+      }
       qc.invalidateQueries({ queryKey: ['invoices'] });
       qc.invalidateQueries({ queryKey: ['notices'] });
       setOpen(false);
@@ -56,9 +70,12 @@ export default function InvoicesCard({ orderId, title = 'Facturas' }: { orderId?
     setFile(null);
     setNumero('');
     setNota('');
+    setSelectedBacts([]);
     setError(null);
     setOpen(true);
   };
+  const toggleBact = (id: string) =>
+    setSelectedBacts((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!file) return setError('Escoge el PDF o la foto de la factura');
@@ -109,7 +126,7 @@ export default function InvoicesCard({ orderId, title = 'Facturas' }: { orderId?
         open={open}
         onClose={() => setOpen(false)}
         title="Subir factura"
-        description="PDF o foto (JPG, PNG), hasta 10 MB. Queda guardada en el sistema y les llega un aviso a Elizabeth y a coordinación."
+        description="Queda guardada en el sistema y les llega un aviso a Elizabeth y a coordinación."
         busy={upload.isPending}
         footer={
           <>
@@ -136,9 +153,40 @@ export default function InvoicesCard({ orderId, title = 'Facturas' }: { orderId?
               className="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-primary-50 file:px-3 file:py-2 file:text-primary-700"
               onChange={(e) => setFile(e.target.files?.[0] ?? null)}
             />
+            <p className="mt-1 text-xs text-slate-500">
+              Formatos aceptados: <strong>PDF</strong>, <strong>JPG</strong>, <strong>PNG</strong>, <strong>WEBP</strong> — Máximo 10 MB
+            </p>
           </div>
           <FormField label="Número de factura" value={numero} onChange={setNumero} placeholder="Ej.: FE-12345" />
           <FormField label="Nota" multiline rows={2} value={nota} onChange={setNota} hint="Por ejemplo: llegó completa; falta una caja; copia para contabilidad" />
+
+          {(bacts.data?.length ?? 0) > 0 && (
+            <fieldset>
+              <legend className="mb-2 text-sm font-medium text-slate-700">
+                Enviar a bacteriólogos <span className="font-normal text-slate-500">(opcional)</span>
+              </legend>
+              <div className="max-h-40 space-y-1.5 overflow-y-auto rounded-lg border border-slate-200 p-3">
+                {bacts.data!.filter((b) => b.is_active).map((b) => (
+                  <label key={b.id} className="flex cursor-pointer items-center gap-2 rounded px-1 py-0.5 hover:bg-slate-50">
+                    <input
+                      type="checkbox"
+                      checked={selectedBacts.includes(b.id)}
+                      onChange={() => toggleBact(b.id)}
+                      className="h-4 w-4 rounded border-slate-300 text-primary-600 focus:ring-primary-500"
+                    />
+                    <span className="text-sm text-slate-900">{b.full_name}</span>
+                    <span className="text-xs text-slate-500">
+                      {b.sections.map((s) => s.name).join(', ')}
+                    </span>
+                  </label>
+                ))}
+              </div>
+              <p className="mt-1 text-xs text-slate-500">
+                Les llega un aviso de que llegaron reactivos para que registren el ingreso en su Kardex
+              </p>
+            </fieldset>
+          )}
+
           {error && (
             <p role="alert" className="text-sm text-danger-700">
               {error}
