@@ -144,3 +144,19 @@ async def import_draft(
     - **replace=true**: borra los movimientos KARDEX del mes antes de reimportar.
     """
     return await kardex_draft_service.importar_borrador(db, period, user.id, confirm, replace)
+
+
+@router.get("/warehouse-kardex/export")
+async def export_draft(
+    period: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(bodeguero),
+):
+    """Descarga el Kardex de bodega del período como Excel."""
+    from fastapi.responses import Response
+    content, filename = await kardex_draft_service.exportar_excel(db, period)
+    return Response(
+        content=content,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )

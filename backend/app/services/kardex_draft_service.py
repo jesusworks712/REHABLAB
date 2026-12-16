@@ -6,9 +6,12 @@ Cuando confirma, se llama a kardex_jair_service.procesar() con los datos del bor
 
 from __future__ import annotations
 
+import io
 import uuid
 from datetime import date
 
+from openpyxl import Workbook
+from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -212,3 +215,108 @@ async def importar_borrador(
         await db.commit()
 
     return resultado
+
+
+# ── Exportar a Excel ─────────────────────────────────────────────────────────
+
+MESES_ES = [
+    "", "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+    "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
+]
+
+
+async def exportar_excel(db: AsyncSession, period: str) -> tuple[bytes, str]:
+    """Genera un Excel con las 4 hojas del Kardex de bodega para el período."""
+    result = await db.execute(
+        select(WarehouseKardexDraft).where(WarehouseKardexDraft.period == period)
+    )
+    draft = result.scalar_one_or_none()
+    rows = draft.rows if draft and draft.rows else await _esqueleto_desde_sistema(db)
+
+    try:
+        anio, mes = int(period[:4]), int(period[5:7])
+    except (ValueError, IndexError):
+        anio, mes = 0, 0
+
+    wb = Workbook()
+    wb.remove(wb.active)
+
+    header_font = Font(name="Arial", bold=True, size=10, color="FFFFFF")
+    header_fill = PatternFill(start_color="1E3A5F", end_color="1E3A5F", fill_type="solid")
+    cell_font = Font(name="Arial", size=9)
+    num_font = Font(name="Arial", size=9)
+    thin = Side(style="thin", color="D0D0D0")
+    cell_border = Border(left=thin, right=thin, top=thin, bottom=thin)
+
+    for hoja_name in HOJAS_ORDEN:
+        hoja_rows = [r for r in rows if r.get("hoja") == hoja_name]
+        ws = wb.create_sheet(title=hoja_name)
+
+        # Título
+        ws.merge_cells("A1:G1")
+        ws["A1"] = f"KARDEX DE BODEGA — {hoja_name} — {MESES_ES[mes]} {anio}"
+        ws["A1"].font = Font(name="Arial", bold=True, size=12, color="1E3A5F")
+
+        headers = ["Nombre del insumo", "Lote", "Vencimiento", "Saldo anterior", "Entradas", "Salidas", "Saldo final"]
+        for col, h in enumerate(headers, 1):
+            c = ws.cell(row=3, column=col, value=h)
+            c.font = header_font
+            c.fill = header_fill
+            c.alignment = Alignment(horizontal="center")
+            c.border = cell_border
+
+        for i, r in enumerate(hoja_rows, start=4):
+            saldo_ant = float(r.get("saldo_anterior") or 0)
+            entradas = float(r.get("total_entradas") or 0)
+            salidas = float(r.get("total_salidas") or 0)
+            saldo_final = saldo_ant + entradas - salidas
+
+            vals = [
+                r.get("nombre", ""),
+                r.get("lote", ""),
+                (r.get("vencimiento") or "")[:7],
+                saldo_ant,
+                entradas,
+                salidas,
+                saldo_final,
+            ]
+            for col, v in enumerate(vals, 1):
+                c = ws.cell(row=i, column=col, value=v)
+                c.font = num_font if col >= 4 else cell_font
+                c.border = cell_border
+                if col >= 4:
+                    c.number_format = "#,##0"
+                    c.alignment = Alignment(horizontal="right")
+
+        # Totales
+        last_row = 4 + len(hoja_rows)
+        ws.cell(row=last_row, column=1, value=f"Total ({len(hoja_rows)} filas)").font = Font(name="Arial", bold=True, size=9)
+        for col in (4, 5, 6, 7):
+            c = ws.cell(row=last_row, column=col)
+            c.value = sum(float(r.get(["", "", "", "saldo_anterior", "total_entradas", "total_salidas", ""][col - 1]) or 0) for r in hoja_rows) if col < 7 else None
+            if col == 7:
+                c.value = sum(
+                    float(r.get("saldo_anterior") or 0) + float(r.get("total_entradas") or 0) - float(r.get("total_salidas") or 0)
+                    for r in hoja_rows
+                )
+            elif col == 4:
+                c.value = sum(float(r.get("saldo_anterior") or 0) for r in hoja_rows)
+            elif col == 5:
+                c.value = sum(float(r.get("total_entradas") or 0) for r in hoja_rows)
+            elif col == 6:
+                c.value = sum(float(r.get("total_salidas") or 0) for r in hoja_rows)
+            c.font = Font(name="Arial", bold=True, size=9)
+            c.number_format = "#,##0"
+            c.alignment = Alignment(horizontal="right")
+            c.border = cell_border
+
+        ws.column_dimensions["A"].width = 35
+        ws.column_dimensions["B"].width = 15
+        ws.column_dimensions["C"].width = 12
+        for col_letter in ("D", "E", "F", "G"):
+            ws.column_dimensions[col_letter].width = 14
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    nombre = f"Kardex_Bodega_{MESES_ES[mes]}_{anio}.xlsx"
+    return buf.getvalue(), nombre

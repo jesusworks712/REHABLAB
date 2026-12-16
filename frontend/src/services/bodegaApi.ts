@@ -44,6 +44,8 @@ export const noticeService = {
   create: (data: NoticeInput) => api.post<SupplyNotice>('/notices/', data),
   attend: (id: number, response: string | null) => api.post<SupplyNotice>(`/notices/${id}/attend`, { response }),
   escalate: (id: number, message: string) => api.post<SupplyNotice>(`/notices/${id}/escalate`, { message }),
+  sendInvoice: (invoiceId: number, bacteriologoId: string) =>
+    api.post<SupplyNotice>('/notices/send-invoice', { invoice_id: invoiceId, bacteriologo_id: bacteriologoId }),
 };
 
 export const kardexBodegaService = {
@@ -69,6 +71,8 @@ export const kardexBodegaService = {
       headers: { 'Content-Type': 'multipart/form-data' },
     });
   },
+  exportExcel: (period: string) =>
+    downloadFile('/bulk/warehouse-kardex/export', { period }, `Kardex_Bodega_${period}.xlsx`),
 };
 
 export const invoiceService = {
