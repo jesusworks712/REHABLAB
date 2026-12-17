@@ -54,6 +54,12 @@ export default function PurchaseOrderDetailPage() {
     try {
       await action.mutateAsync(a);
       toast.success(message);
+      if (a.type === 'receive') {
+        setTimeout(() => {
+          document.getElementById('invoices-section')?.scrollIntoView({ behavior: 'smooth' });
+          toast('Puedes subir la factura del pedido en la sección de abajo', { duration: 5000, icon: '📄' });
+        }, 600);
+      }
       setModal(null);
     } catch (error) {
       toast.error(getErrorMessage(error, 'No se pudo completar la acción'));
@@ -244,7 +250,7 @@ export default function PurchaseOrderDetailPage() {
       )}
 
       {['enviado', 'parcialmente_recibido', 'recibido', 'aprobado'].includes(o.status) && (
-        <div className="mt-6">
+        <div id="invoices-section" className="mt-6">
           <InvoicesCard orderId={o.id} title="Facturas del pedido" />
         </div>
       )}

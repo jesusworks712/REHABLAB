@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { CloudOff, Download, FileSpreadsheet, Plus, RefreshCw, Save, Search, Upload } from 'lucide-react';
+import { CloudOff, Download, FileSpreadsheet, Plus, RefreshCw, Save, Search, Upload, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 import Badge from '@/components/ui/Badge';
@@ -41,9 +41,13 @@ function recentMonths(): { value: string; label: string }[] {
 function RowEditor({
   row,
   onChange,
+  onRemove,
+  isImported,
 }: {
   row: KardexDraftRow;
   onChange: (updated: Partial<KardexDraftRow>) => void;
+  onRemove: () => void;
+  isImported: boolean;
 }) {
   const saldoFinal = (row.saldo_anterior || 0) + (row.total_entradas || 0) - (row.total_salidas || 0);
 
@@ -76,11 +80,24 @@ function RowEditor({
       <td className="px-2 py-1.5">{numInput('total_salidas', row.total_salidas)}</td>
       <td
         className={clsx(
-          'px-3 py-1.5 text-right text-sm font-medium tabular-nums',
+          'px-2 py-1.5 text-right text-sm font-medium tabular-nums',
           saldoFinal < 0 ? 'text-danger-600' : 'text-slate-700',
         )}
       >
         {formatNumber(saldoFinal)}
+      </td>
+      <td className="px-1 py-1.5 text-center">
+        {!isImported && (
+          <button
+            type="button"
+            onClick={onRemove}
+            className="rounded p-0.5 text-slate-300 hover:bg-danger-50 hover:text-danger-600"
+            title="Quitar del Kardex"
+            aria-label={`Quitar ${row.nombre}`}
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        )}
       </td>
     </tr>
   );
@@ -388,6 +405,7 @@ export default function KardexBodegaPage() {
   const [showExcelModal, setShowExcelModal] = useState(false);
   const [excelReplace, setExcelReplace] = useState(false);
   const [showAddModal, setShowAddModal] = useState(false);
+  const [tabSearch, setTabSearch] = useState('');
 
   // Upload Excel — vista previa
   const uploadPreviewMutation = useMutation({
@@ -457,11 +475,10 @@ export default function KardexBodegaPage() {
     autoSaveTimer.current = setTimeout(() => saveMutation.mutate(), 1500);
   }, [saveMutation]);
 
-  const handleRowChange = (hoja: Hoja, idx: number, updated: Partial<KardexDraftRow>) => {
+  const handleRowChange = (row: KardexDraftRow, updated: Partial<KardexDraftRow>) => {
     setLocalRows((prev) => {
       const all = [...prev];
-      const hojaRows = all.filter((r) => r.hoja === hoja);
-      const globalIdx = all.indexOf(hojaRows[idx]);
+      const globalIdx = all.indexOf(row);
       if (globalIdx >= 0) all[globalIdx] = { ...all[globalIdx], ...updated };
       return all;
     });
@@ -473,6 +490,17 @@ export default function KardexBodegaPage() {
     () => new Set(localRows.map((r) => `${r.nombre}__${r.lote}`)),
     [localRows],
   );
+
+  const handleRemoveRow = (row: KardexDraftRow) => {
+    setLocalRows((prev) => {
+      const all = [...prev];
+      const globalIdx = all.indexOf(row);
+      if (globalIdx >= 0) all.splice(globalIdx, 1);
+      return all;
+    });
+    setDirty(true);
+    triggerAutoSave();
+  };
 
   const handleAddRows = (newRows: KardexDraftRow[]) => {
     setLocalRows((prev) => [...prev, ...newRows]);
@@ -518,7 +546,9 @@ export default function KardexBodegaPage() {
     onError: (e) => toast.error(getErrorMessage(e, 'Error al importar')),
   });
 
-  const rows = localRows.filter((r) => r.hoja === activeTab);
+  const allTabRows = localRows.filter((r) => r.hoja === activeTab);
+  const searchLower = tabSearch.toLowerCase();
+  const rows = tabSearch ? allTabRows.filter((r) => r.nombre.toLowerCase().includes(searchLower)) : allTabRows;
   const isImported = draftQ.data?.status === 'importado';
 
   return (
@@ -639,7 +669,7 @@ export default function KardexBodegaPage() {
               type="button"
               role="tab"
               aria-selected={activeTab === hoja}
-              onClick={() => setActiveTab(hoja)}
+              onClick={() => { setActiveTab(hoja); setTabSearch(''); }}
               className={clsx(
                 'rounded-lg px-4 py-2 text-sm font-medium',
                 activeTab === hoja
@@ -667,6 +697,25 @@ export default function KardexBodegaPage() {
         )}
       </div>
 
+      {/* Buscar dentro de la pestaña */}
+      {allTabRows.length > 5 && (
+        <div className="relative">
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <input
+            type="text"
+            placeholder={`Buscar en ${activeTab.toLowerCase()}…`}
+            value={tabSearch}
+            onChange={(e) => setTabSearch(e.target.value)}
+            className="w-full rounded-lg border border-slate-200 py-2 pl-9 pr-8 text-sm placeholder:text-slate-400 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
+          />
+          {tabSearch && (
+            <button type="button" onClick={() => setTabSearch('')} className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:text-slate-600">
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Tabla editable */}
       <div className="card relative overflow-x-auto p-0">
         {draftQ.isLoading ? (
@@ -687,7 +736,8 @@ export default function KardexBodegaPage() {
                 <th className="px-2 py-2 text-right">Saldo anterior</th>
                 <th className="px-2 py-2 text-right">Entradas</th>
                 <th className="px-2 py-2 text-right">Salidas</th>
-                <th className="px-3 py-2 text-right">Saldo final</th>
+                <th className="px-2 py-2 text-right">Saldo final</th>
+                <th className="w-8 px-1 py-2" />
               </tr>
             </thead>
             <tbody>
@@ -695,7 +745,9 @@ export default function KardexBodegaPage() {
                 <RowEditor
                   key={`${row.nombre}__${row.lote}__${idx}`}
                   row={row}
-                  onChange={(upd) => handleRowChange(activeTab, idx, upd)}
+                  onChange={(upd) => handleRowChange(row, upd)}
+                  onRemove={() => handleRemoveRow(row)}
+                  isImported={isImported}
                 />
               ))}
             </tbody>
@@ -711,9 +763,10 @@ export default function KardexBodegaPage() {
                 <td className="px-2 py-1.5 text-right tabular-nums">
                   {formatNumber(rows.reduce((s, r) => s + (r.total_salidas || 0), 0))}
                 </td>
-                <td className="px-3 py-1.5 text-right tabular-nums">
+                <td className="px-2 py-1.5 text-right tabular-nums">
                   {formatNumber(rows.reduce((s, r) => s + (r.saldo_anterior || 0) + (r.total_entradas || 0) - (r.total_salidas || 0), 0))}
                 </td>
+                <td />
               </tr>
             </tfoot>
           </table>
