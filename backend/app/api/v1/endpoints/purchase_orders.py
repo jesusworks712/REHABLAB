@@ -32,6 +32,7 @@ from app.services import purchase_order_service as service
 from app.services.audit_service import registrar_auditoria
 from app.services.report_service import nombre_laboratorio
 from app.utils.purchase_order_xlsx import build_purchase_order_xlsx
+from app.utils.purchase_order_pdf import build_purchase_order_pdf
 
 router = APIRouter(dependencies=[Depends(get_current_user)])
 lector = require_roles(*ROLES_VER_PEDIDOS)
@@ -123,6 +124,9 @@ async def cancel(order_id: int, data: ReasonRequest, db: AsyncSession = Depends(
     return await service.cancelar(db, order_id, data.reason, user.id)
 
 
+PDF = "application/pdf"
+
+
 @router.get("/{order_id}/download")
 async def download(order_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(lector)):
     """Orden de compra en Excel para enviar al proveedor."""
@@ -136,3 +140,17 @@ async def download(order_id: int, db: AsyncSession = Depends(get_db), user: User
                     f"({order.supplier.business_name}) en Excel.",
     )
     return Response(content=content, media_type=XLSX, headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+
+
+@router.get("/{order_id}/download-pdf")
+async def download_pdf(order_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(lector)):
+    """Orden de compra en PDF para imprimir o enviar al proveedor."""
+    order = await service.obtener_pedido(db, order_id)
+    content = build_purchase_order_pdf(order, await nombre_laboratorio(db))
+    filename = f"orden_compra_{order.order_number}.pdf"
+    await registrar_auditoria(
+        db, user_id=user.id, action="export", entity_type="purchase_order", entity_id=order.id,
+        new_values={"archivo": filename},
+        description=f"{user.full_name} descargó la orden de compra {order.order_number} en PDF.",
+    )
+    return Response(content=content, media_type=PDF, headers={"Content-Disposition": f'attachment; filename="{filename}"'})

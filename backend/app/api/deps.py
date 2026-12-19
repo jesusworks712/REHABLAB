@@ -18,9 +18,9 @@ _optional_oauth2 = OAuth2PasswordBearer(tokenUrl=f"{get_settings().API_PREFIX}/a
 
 # Roles definidos en el ENUM user_role de database/schema.sql. Matriz completa en CLAUDE.md.
 # El bacteriólogo solo usa su Kardex: router.py bloquea el resto de módulos con `sin_bacteriologo`.
-ROLES_DASHBOARD = ("admin", "coordinador", "gerencia")
+ROLES_DASHBOARD = ("admin", "coordinador", "gerencia", "auxiliar", "estadistica")
 # Productos y lotes: CRUD solo admin y coordinador; los demás roles los ven.
-ROLES_ESCRITURA_CATALOGO = ("admin", "coordinador")
+ROLES_ESCRITURA_CATALOGO = ("admin", "coordinador", "auxiliar")
 ROLES_EDITAR_PRODUCTO = ("admin", "coordinador", "auxiliar")
 ROLES_ELIMINAR = ("admin", "coordinador")
 # Movimientos (entradas, salidas, devoluciones, traslados): admin, coordinador y auxiliar
@@ -95,8 +95,8 @@ ROLES_VER_VIGILANCIA = ROLES_REGISTRAR_VIGILANCIA + ("gerencia", "auditor")
 
 # Todos los roles (ENUM user_role) y los que ven el inventario (todos menos el bacteriólogo,
 # que solo usa su Kardex: ver sin_bacteriologo)
-TODOS_LOS_ROLES = ("admin", "coordinador", "auxiliar", "compras", "gerencia", "auditor", "bacteriologo", "estadistica")
-ROLES_VER_INVENTARIO = tuple(r for r in TODOS_LOS_ROLES if r != "bacteriologo")
+TODOS_LOS_ROLES = ("admin", "coordinador", "auxiliar", "compras", "gerencia", "auditor", "bacteriologo", "estadistica", "visor_bodega")
+ROLES_VER_INVENTARIO = tuple(r for r in TODOS_LOS_ROLES if r not in ("bacteriologo", "visor_bodega"))
 # Mapa del sistema: roles y flujos + actividad. Con nombres de persona solo admin y auditor;
 # coordinación y gerencia lo ven agregado por rol; el auxiliar (bodega) solo sus flujos.
 ROLES_MAPA = ("admin", "coordinador", "gerencia", "auditor", "auxiliar")
@@ -108,8 +108,10 @@ ROLES_SOLICITAR_REACTIVOS = ("admin", "coordinador", "bacteriologo")
 ROLES_ENTREGAR_REACTIVOS = ROLES_MOVIMIENTOS
 ROLES_VER_SOLICITUDES = ("admin", "coordinador", "auxiliar", "bacteriologo", "gerencia", "auditor")
 # Temperaturas de neveras (014): las toma la bodega; corrige admin o coordinación; las ven todos
-# los que ven inventario (habilitación: auditoría)
+# los que ven inventario (habilitación: auditoría); visor_bodega solo lectura
 ROLES_TEMPERATURAS = ROLES_MOVIMIENTOS
+ROLES_VER_TEMPERATURAS = ROLES_VER_INVENTARIO + ("visor_bodega",)
+ROLES_KARDEX_BODEGA_LEER = ROLES_MOVIMIENTOS + ("visor_bodega",)
 ROLES_CORREGIR_TEMPERATURA = ("admin", "coordinador")
 # Avisos (migración 015): el bacteriólogo avisa a la bodega que algo se acaba; la bodega avisa a
 # coordinación y estadística que hace falta pedir. Destinos por tipo en notice_service.DESTINOS.

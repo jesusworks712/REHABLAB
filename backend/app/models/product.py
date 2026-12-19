@@ -23,6 +23,12 @@ class LabSection(Base):
     enterprise_name: Mapped[str | None] = mapped_column(String(200))
     # False = el área se remite: no cuenta en pedidos ni conciliación (migración 016)
     processed_in_lab: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Control de ambiente (temperatura y humedad) por sección — migración 025
+    tracks_environment: Mapped[bool] = mapped_column(Boolean, default=False)
+    env_temp_min: Mapped[float | None] = mapped_column(Numeric(5, 2))
+    env_temp_max: Mapped[float | None] = mapped_column(Numeric(5, 2))
+    env_humidity_min: Mapped[float | None] = mapped_column(Numeric(5, 2))
+    env_humidity_max: Mapped[float | None] = mapped_column(Numeric(5, 2))
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(default=ahora_utc)
 

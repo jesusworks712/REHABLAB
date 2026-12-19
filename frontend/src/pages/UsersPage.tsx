@@ -28,6 +28,7 @@ const ROLE_HELP: Record<UserRole, string> = {
   auditor: 'Auditoría completa y reportes de trazabilidad (solo lectura).',
   bacteriologo: 'Solo su Kardex personal, en las secciones asignadas.',
   estadistica: 'Sube los informes de Enterprise, calcula la estadística y arma pedidos en borrador (no los aprueba).',
+  visor_bodega: 'Solo puede ver el Kardex de bodega y las temperaturas (sin escribir).',
 };
 
 function UserModal({ open, onClose, user }: { open: boolean; onClose: () => void; user: AdminUser | null }) {

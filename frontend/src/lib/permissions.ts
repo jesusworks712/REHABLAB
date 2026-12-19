@@ -7,18 +7,18 @@ import type { AuditCategory, UserRole } from '@/types';
 type Check = (role: UserRole | undefined) => boolean;
 const can = (...roles: UserRole[]): Check => (role) => !!role && roles.includes(role);
 const everyone: Check = (role) => !!role;
-/** Todos menos el bacteriólogo, que solo usa su Kardex personal */
-const staff: Check = (role) => !!role && role !== 'bacteriologo';
+/** Todos menos el bacteriólogo y el visor_bodega (acceso restringido a bodega/temperaturas) */
+const staff: Check = (role) => !!role && role !== 'bacteriologo' && role !== 'visor_bodega';
 
 export const permissions = {
-  viewDashboard: can('admin', 'coordinador', 'gerencia'),
+  viewDashboard: can('admin', 'coordinador', 'gerencia', 'auxiliar', 'estadistica'),
   /** Mapa del sistema; con nombres de persona solo admin y auditor (el resto, agregado por rol) */
   viewMap: can('admin', 'coordinador', 'gerencia', 'auditor', 'auxiliar'),
   mapPersons: can('admin', 'auditor'),
   /** Inventario, productos, alertas, procedimientos: todos menos bacteriólogo */
   viewInventory: staff,
   // Productos y lotes: CRUD admin y coordinador; los demás los ven
-  editProducts: can('admin', 'coordinador'),
+  editProducts: can('admin', 'coordinador', 'auxiliar'),
   quickEditProducts: can('admin', 'coordinador', 'auxiliar'),
   deleteProducts: can('admin', 'coordinador'),
   bulkImport: can('admin', 'coordinador'),
@@ -53,9 +53,9 @@ export const permissions = {
   superviseKardex: can('admin', 'coordinador', 'auxiliar'),
   // Bodega (014): solicitudes de reactivos y temperaturas (igual que deps.py)
   requestReagents: can('admin', 'coordinador', 'bacteriologo'),
-  deliverReagents: can('admin', 'coordinador', 'auxiliar'),
+  deliverReagents: can('admin', 'coordinador', 'auxiliar', 'visor_bodega'),
   viewRequests: can('admin', 'coordinador', 'auxiliar', 'bacteriologo', 'gerencia', 'auditor'),
-  viewTemperatures: can('admin', 'coordinador', 'auxiliar', 'compras', 'gerencia', 'auditor', 'estadistica'),
+  viewTemperatures: can('admin', 'coordinador', 'auxiliar', 'compras', 'gerencia', 'auditor', 'estadistica', 'visor_bodega'),
   recordTemperatures: can('admin', 'coordinador', 'auxiliar'),
   correctTemperatures: can('admin', 'coordinador'),
   // Avisos y facturas (migración 015)
@@ -107,13 +107,15 @@ export function homePath(role: UserRole | undefined): string {
     case 'bacteriologo':
       return '/kardex';
     case 'auxiliar':
-      return '/productos';
+      return '/';
+    case 'visor_bodega':
+      return '/bodega/kardex';
     case 'compras':
       return '/orders';
     case 'auditor':
       return '/admin/audit';
     case 'estadistica':
-      return '/produccion/resumen';
+      return '/';
     default:
       return '/';
   }
@@ -139,4 +141,5 @@ export const ROLE_LABELS: Record<UserRole, string> = {
   auditor: 'Auditoría',
   bacteriologo: 'Bacteriólogo(a)',
   estadistica: 'Estadística',
+  visor_bodega: 'Visor bodega',
 };

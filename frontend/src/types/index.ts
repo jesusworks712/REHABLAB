@@ -3,7 +3,7 @@
  */
 
 // --- Auth ---
-export type UserRole = 'admin' | 'coordinador' | 'auxiliar' | 'compras' | 'gerencia' | 'auditor' | 'bacteriologo' | 'estadistica';
+export type UserRole = 'admin' | 'coordinador' | 'auxiliar' | 'compras' | 'gerencia' | 'auditor' | 'bacteriologo' | 'estadistica' | 'visor_bodega';
 
 export interface User {
   id: string;

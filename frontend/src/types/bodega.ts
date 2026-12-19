@@ -1,4 +1,4 @@
-// ── Kardex digital de bodega (migración 017) ─────────────────────────────────
+﻿// ── Kardex digital de bodega (migración 017) ─────────────────────────────────
 
 export type KardexDraftStatus = 'borrador' | 'importado';
 
@@ -22,6 +22,8 @@ export interface KardexDraft {
   status: KardexDraftStatus;
   rows: KardexDraftRow[];
   updated_at: string | null;
+  synced_count_at: string | null;    // ISO timestamp del ultimo conteo fisico sincronizado
+  synced_count_name: string | null;  // Nombre del conteo que sincronizo
 }
 
 export interface KardexImportResult {
@@ -159,6 +161,67 @@ export interface TemperatureToday {
   missing: { warehouse_id: number; warehouse: string; shift: Shift; shift_label: string }[];
 }
 
+// Secciones con control de ambiente (migración 025)
+export interface SectionArea {
+  id: number;
+  name: string;
+  temp_min: number | null;
+  temp_max: number | null;
+  humidity_min: number | null;
+  humidity_max: number | null;
+}
+
+export interface SectionEnvReading {
+  id: number;
+  section_id: number;
+  reading_date: string;
+  shift: Shift;
+  temperature: number | null;
+  humidity: number | null;
+  temp_out_of_range: boolean;
+  humidity_out_of_range: boolean;
+  out_of_range: boolean;
+  action_taken: string | null;
+  recorded_by: string | null;
+  recorded_at: string;
+  corrected_by: string | null;
+  corrected_at: string | null;
+  correction_reason: string | null;
+}
+
+export interface SectionEnvSheet {
+  year: number;
+  month: number;
+  period: string;
+  days: number;
+  shifts: Record<Shift, string>;
+  sections: (SectionArea & {
+    days: { day: number; am: SectionEnvReading | null; pm: SectionEnvReading | null }[];
+    readings: number;
+    expected: number;
+    missing: number;
+    out_of_range: number;
+    min_temp: number | null;
+    max_temp: number | null;
+    min_humidity: number | null;
+    max_humidity: number | null;
+  })[];
+}
+
+export interface SectionEnvInput {
+  section_id: number;
+  reading_date?: string | null;
+  shift: Shift;
+  temperature: number | null;
+  humidity: number | null;
+  action_taken: string | null;
+}
+
+export interface SectionEnvToday {
+  date: string;
+  missing: { section_id: number; section: string; shift: Shift; shift_label: string }[];
+}
+
 // Avisos y facturas (migración 015)
 export type NoticeKind = 'por_agotarse' | 'faltante' | 'factura' | 'factura_bacteriologo' | 'pedido_aprobacion' | 'otro';
 
@@ -178,6 +241,8 @@ export interface SupplyNotice {
   section: string | null;
   purchase_order_id: number | null;
   order_number: string | null;
+  order_status: string | null;
+  order_note: string | null;
   invoice_id: number | null;
   invoice_file: string | null;
   invoice_number: string | null;
@@ -202,6 +267,8 @@ export interface PurchaseInvoice {
   id: number;
   purchase_order_id: number | null;
   order_number: string | null;
+  order_status: string | null;
+  order_note: string | null;
   supplier: string | null;
   invoice_number: string | null;
   file_name: string;
@@ -211,3 +278,4 @@ export interface PurchaseInvoice {
   uploaded_by: string | null;
   uploaded_at: string;
 }
+

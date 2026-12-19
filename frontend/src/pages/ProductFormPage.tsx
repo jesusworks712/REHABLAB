@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { ArrowLeft, Loader2 } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import FormField from '@/components/ui/FormField';
 import PageHeader from '@/components/ui/PageHeader';
@@ -150,6 +150,7 @@ function Section({ title, description, children }: { title: string; description?
 
 export default function ProductFormPage() {
   const { id } = useParams();
+  const [searchParams] = useSearchParams();
   const productId = id ? Number(id) : undefined;
   const isEdit = productId !== undefined;
   const navigate = useNavigate();
@@ -161,7 +162,8 @@ export default function ProductFormPage() {
   const updateProduct = useUpdateProduct(productId ?? 0);
   const saving = createProduct.isPending || updateProduct.isPending;
 
-  const [values, setValues] = useState<Values>(EMPTY);
+  const prefillName = !isEdit ? (searchParams.get('name') ?? '') : '';
+  const [values, setValues] = useState<Values>(() => prefillName ? { ...EMPTY, name: prefillName } : EMPTY);
   const [errors, setErrors] = useState<FieldErrors<Field>>({});
   const [loaded, setLoaded] = useState(!isEdit);
 

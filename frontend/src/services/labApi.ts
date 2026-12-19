@@ -108,6 +108,8 @@ export const physicalCountService = {
   save: (id: number, items: PhysicalCountItemInput[]) => api.put<PhysicalCount>(`/physical-counts/${id}/items`, { items }),
   finish: (id: number) => api.post<PhysicalCount>(`/physical-counts/${id}/finish`),
   adjust: (itemId: number, reason: string) => api.post<PhysicalCount>(`/physical-counts/items/${itemId}/adjust`, { reason }),
+  assignCategory: (itemId: number, sheet: string) =>
+    api.post<{ ok: boolean; product_id: number; sheet: string }>(`/physical-counts/items/${itemId}/assign-category`, { sheet }),
   edit: (id: number, data: { performed_date?: string; notes?: string | null }) =>
     api.patch<PhysicalCount>(`/physical-counts/${id}`, data),
   delete: (id: number) => api.delete(`/physical-counts/${id}`),

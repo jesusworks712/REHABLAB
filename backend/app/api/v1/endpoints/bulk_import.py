@@ -7,7 +7,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import ROLES_ESCRITURA_CATALOGO, ROLES_MOVIMIENTOS, require_roles
+from app.api.deps import ROLES_ESCRITURA_CATALOGO, ROLES_KARDEX_BODEGA_LEER, ROLES_MOVIMIENTOS, require_roles
 from app.core.database import get_db
 from app.models.user import User
 from app.services import bulk_import_service
@@ -67,6 +67,7 @@ async def template(tipo: Tipo):
 # ── Kardex de bodega (Jair) ───────────────────────────────────────────────────
 
 bodeguero = require_roles(*ROLES_MOVIMIENTOS)
+lector_bodega = require_roles(*ROLES_KARDEX_BODEGA_LEER)
 
 
 @router.post("/warehouse-kardex")
@@ -112,7 +113,7 @@ class DraftSaveInput(BaseModel):
 async def get_draft(
     period: str,
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(bodeguero),
+    user: User = Depends(lector_bodega),
 ):
     """Devuelve el borrador del Kardex para el período dado (AAAA-MM).
     Si no existe, genera un esqueleto desde los lotes activos del sistema."""
@@ -150,7 +151,7 @@ async def import_draft(
 async def export_draft(
     period: str,
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(bodeguero),
+    user: User = Depends(lector_bodega),
 ):
     """Descarga el Kardex de bodega del período como Excel."""
     from fastapi.responses import Response

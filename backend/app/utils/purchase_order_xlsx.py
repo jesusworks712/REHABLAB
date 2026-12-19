@@ -15,6 +15,7 @@ box = Border(left=thin, right=thin, top=thin, bottom=thin)
 QTY = "#,##0.##"
 ESTADOS = {
     "borrador": "BORRADOR", "pendiente_aprobacion": "PENDIENTE DE APROBACIÓN", "aprobado": "APROBADO",
+    "enviado": "ENVIADO AL PROVEEDOR",
     "parcialmente_recibido": "PARCIALMENTE RECIBIDO", "recibido": "RECIBIDO", "cancelado": "CANCELADO",
 }
 # Columnas: Ítem, Código, Descripción, Unidad, Cantidad, Precio unitario, Precio total
@@ -56,10 +57,16 @@ def build_purchase_order_xlsx(order: OrderDetail, lab_name: str) -> bytes:
             ws.merge_cells(start_row=row, start_column=col + 1, end_row=row, end_column=col + span)
 
     # Encabezado con código de formato de calidad (AD-LAB-FP-25 v2, Resolución 3100/2019)
-    merged(f"{APP_NAME} — {lab_name}", Font(size=16, bold=True, color=PRIMARY_DARK), height=26)
-    ws.cell(row=row - 1, column=ncols).value = "AD-LAB-FP-25 v2"
-    ws.cell(row=row - 1, column=ncols).font = Font(size=8, color=GRAY)
-    ws.cell(row=row - 1, column=ncols).alignment = Alignment(horizontal="right", vertical="center")
+    # Fila título: col 1 a ncols-1 mergeada; col ncols = código (celda separada, no mergeada)
+    title_cell = ws.cell(row=row, column=1, value=f"{APP_NAME} — {lab_name}")
+    title_cell.font = Font(size=16, bold=True, color=PRIMARY_DARK)
+    title_cell.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
+    ws.merge_cells(start_row=row, start_column=1, end_row=row, end_column=ncols - 1)
+    code_cell = ws.cell(row=row, column=ncols, value="AD-LAB-FP-25 v2")
+    code_cell.font = Font(size=8, color=GRAY)
+    code_cell.alignment = Alignment(horizontal="right", vertical="center")
+    ws.row_dimensions[row].height = 26
+    row += 1
     merged("Popayán, Cauca · Colombia", Font(size=9, color=GRAY))
     row += 1
     merged(f"ORDEN DE COMPRA No. {order.order_number}", Font(size=14, bold=True, color="FFFFFF"),

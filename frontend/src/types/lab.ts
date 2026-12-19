@@ -415,6 +415,12 @@ export interface SectionConfig {
   /** false = la sección se remite a otro laboratorio (no cuenta en pedidos ni conciliación) */
   processed_in_lab: boolean;
   enterprise_name: string | null;
+  /** Migración 025: control de temperatura/humedad */
+  tracks_environment: boolean;
+  env_temp_min: number | null;
+  env_temp_max: number | null;
+  env_humidity_min: number | null;
+  env_humidity_max: number | null;
 }
 
 export interface Parameter {
@@ -539,6 +545,8 @@ export interface PhysicalCountItem {
   product_code: string | null;
   product_name: string;
   unit: string | null;
+  product_type: string | null;
+  product_generic_name: string | null;
   lot_id: number | null;
   lot_number: string | null;
   expiry_date: string | null;

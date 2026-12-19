@@ -361,7 +361,7 @@ export default function DashboardPage() {
         },
   ];
   const mr = d?.pending?.missing_recipes ?? 0;
-  if (mr > 0 && (role === 'admin' || role === 'coordinador'))
+  if (mr > 0 && (role === 'admin' || role === 'coordinador' || role === 'auxiliar'))
     attention.push({
       key: 'recetas',
       label: 'Exámenes sin receta',
@@ -369,7 +369,8 @@ export default function DashboardPage() {
       detail: 'No se pueden incluir en el plan de compras ni en la estadística de pedido',
       tone: 'urgent',
       to: '/produccion/cups?revisar=0',
-      action: 'Configurar recetas',
+      action: '⚠ Configurar recetas',
+      actionClass: 'text-sm text-danger-700',
     });
 
   const quickAccess = [

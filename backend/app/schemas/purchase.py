@@ -15,6 +15,8 @@ class OrderItemWrite(BaseModel):
     product_id: int
     quantity: float = Field(gt=0, le=10_000_000)
     unit_price: float = Field(gt=0, le=1_000_000_000)
+    presentation: str | None = Field(default=None, max_length=200)
+    item_tax_rate: float = Field(default=0, ge=0, le=100)
     notes: str | None = Field(default=None, max_length=500)
 
 
@@ -113,6 +115,7 @@ class OrderItemRead(BaseModel):
     skylab_code: str | None
     unit: str | None
     presentation: str | None
+    item_tax_rate: float
     quantity: float
     unit_price: float
     total_price: float

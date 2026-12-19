@@ -12,6 +12,11 @@ import type {
   ReagentRequest,
   RequestInput,
   RequestStatus,
+  SectionArea,
+  SectionEnvInput,
+  SectionEnvReading,
+  SectionEnvSheet,
+  SectionEnvToday,
   TemperatureInput,
   TemperatureReading,
   TemperatureSheet,
@@ -35,6 +40,15 @@ export const temperatureService = {
   create: (data: TemperatureInput) => api.post<TemperatureReading>('/temperatures/', data),
   correct: (id: number, data: { temperature: number; action_taken: string | null; reason: string }) =>
     api.put<TemperatureReading>(`/temperatures/${id}`, data),
+};
+
+export const sectionEnvService = {
+  sections: () => api.get<SectionArea[]>('/temperatures/sections'),
+  sheet: (year: number, month: number) => api.get<SectionEnvSheet>('/temperatures/sections/sheet', { params: { year, month } }),
+  today: () => api.get<SectionEnvToday>('/temperatures/sections/today'),
+  create: (data: SectionEnvInput) => api.post<SectionEnvReading>('/temperatures/sections/', data),
+  correct: (id: number, data: { temperature: number | null; humidity: number | null; action_taken: string | null; reason: string }) =>
+    api.put<SectionEnvReading>(`/temperatures/sections/${id}`, data),
 };
 
 export const noticeService = {

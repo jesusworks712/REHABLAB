@@ -303,6 +303,7 @@ export const purchaseOrderService = {
   cancel: (id: number, reason: string) => api.post<OrderDetail>(`/purchase-orders/${id}/cancel`, { reason }),
   receive: (id: number, data: ReceiveInput) => api.post<OrderDetail>(`/purchase-orders/${id}/receive`, data),
   download: (id: number) => downloadFile(`/purchase-orders/${id}/download`, {}, `pedido_${id}.xlsx`),
+  downloadPdf: (id: number) => downloadFile(`/purchase-orders/${id}/download-pdf`, {}, `pedido_${id}.pdf`),
 };
 
 export const auditService = {

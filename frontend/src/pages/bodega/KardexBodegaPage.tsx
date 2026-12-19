@@ -11,6 +11,7 @@ import { currentMonth, shiftMonth } from '@/components/ui/MonthPicker';
 import PageHeader from '@/components/ui/PageHeader';
 import { getErrorMessage } from '@/lib/errors';
 import { formatNumber } from '@/lib/format';
+import { useAuth } from '@/hooks/useAuth';
 import api from '@/services/api';
 import { kardexBodegaService } from '@/services/bodegaApi';
 import type { KardexDraftRow, KardexImportResult } from '@/types';
@@ -41,26 +42,34 @@ function recentMonths(): { value: string; label: string }[] {
 function RowEditor({
   row,
   onChange,
+  readonly = false,
 }: {
   row: KardexDraftRow;
   onChange: (updated: Partial<KardexDraftRow>) => void;
+  readonly?: boolean;
 }) {
   const saldoFinal = (row.saldo_anterior || 0) + (row.total_entradas || 0) - (row.total_salidas || 0);
+
+  const numCell = (value: number) =>
+    readonly ? (
+      <span className="block w-20 text-right text-sm tabular-nums text-slate-700">{value === 0 ? '0' : formatNumber(value)}</span>
+    ) : null;
 
   const numInput = (
     field: 'saldo_anterior' | 'total_entradas' | 'total_salidas',
     value: number,
-  ) => (
-    <input
-      type="number"
-      min="0"
-      step="1"
-      value={value === 0 ? '' : value}
-      placeholder="0"
-      onChange={(e) => onChange({ [field]: parseFloat(e.target.value) || 0 })}
-      className="w-20 rounded border border-slate-200 px-1.5 py-0.5 text-right text-sm tabular-nums focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
-    />
-  );
+  ) =>
+    readonly ? numCell(value) : (
+      <input
+        type="number"
+        min="0"
+        step="1"
+        value={value === 0 ? '' : value}
+        placeholder="0"
+        onChange={(e) => onChange({ [field]: parseFloat(e.target.value) || 0 })}
+        className="w-20 rounded border border-slate-200 px-1.5 py-0.5 text-right text-sm tabular-nums focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
+      />
+    );
 
   return (
     <tr className="border-b border-slate-100 hover:bg-slate-50/50">
@@ -122,6 +131,7 @@ function AddProductModal({
   onAdd: (rows: KardexDraftRow[]) => void;
   onClose: () => void;
 }) {
+  const [mode, setMode] = useState<'catalog' | 'manual'>('catalog');
   const [search, setSearch] = useState('');
   const [products, setProducts] = useState<SimpleProduct[]>([]);
   const [loading, setLoading] = useState(false);
@@ -130,6 +140,16 @@ function AddProductModal({
   const [lotsLoading, setLotsLoading] = useState(false);
   const [selectedLots, setSelectedLots] = useState<number[]>([]);
   const [addWithoutLot, setAddWithoutLot] = useState(false);
+  // Manual entry fields
+  const [manualName, setManualName] = useState('');
+  const [manualLot, setManualLot] = useState('');
+  const [manualSaldo, setManualSaldo] = useState('');
+  const [manualVenc, setManualVenc] = useState('');
+  const [manualInvima, setManualInvima] = useState('');
+  const [manualFabricante, setManualFabricante] = useState('');
+  const [manualProveedor, setManualProveedor] = useState('');
+  const [manualEntradas, setManualEntradas] = useState('');
+  const [manualSalidas, setManualSalidas] = useState('');
 
   const doSearch = async () => {
     if (search.trim().length < 2) return;
@@ -207,13 +227,53 @@ function AddProductModal({
     onClose();
   };
 
+  const handleAddManual = () => {
+    const name = manualName.trim();
+    if (!name) return;
+    const row: KardexDraftRow = {
+      hoja: targetTab,
+      nombre: name,
+      lote: manualLot.trim() || 'S/L',
+      vencimiento: manualVenc || null,
+      invima: manualInvima.trim(),
+      fabricante: manualFabricante.trim(),
+      proveedor: manualProveedor.trim(),
+      saldo_anterior: parseFloat(manualSaldo) || 0,
+      total_entradas: parseFloat(manualEntradas) || 0,
+      total_salidas: parseFloat(manualSalidas) || 0,
+      dias_entradas: {},
+      dias_salidas: {},
+    };
+    onAdd([row]);
+    setManualName('');
+    setManualLot('');
+    setManualSaldo('');
+    setManualVenc('');
+    setManualInvima('');
+    setManualFabricante('');
+    setManualProveedor('');
+    setManualEntradas('');
+    setManualSalidas('');
+    onClose();
+  };
+
   const reset = () => {
+    setMode('catalog');
     setSearch('');
     setProducts([]);
     setSelectedProduct(null);
     setLots([]);
     setSelectedLots([]);
     setAddWithoutLot(false);
+    setManualName('');
+    setManualLot('');
+    setManualSaldo('');
+    setManualVenc('');
+    setManualInvima('');
+    setManualFabricante('');
+    setManualProveedor('');
+    setManualEntradas('');
+    setManualSalidas('');
   };
 
   return (
@@ -221,101 +281,178 @@ function AddProductModal({
       open={open}
       onClose={() => { reset(); onClose(); }}
       title={`Agregar producto a ${targetTab}`}
-      description="Busca un producto del catálogo y selecciona los lotes que quieres agregar al Kardex."
+      description={mode === 'catalog' ? 'Busca un producto del catálogo y selecciona los lotes.' : 'Escribe los datos del producto manualmente.'}
       footer={
         <>
           <button type="button" className="btn-secondary" onClick={() => { reset(); onClose(); }}>
             Cancelar
           </button>
-          <button
-            type="button"
-            className="btn-primary"
-            disabled={!selectedProduct || (!addWithoutLot && selectedLots.length === 0 && lots.length > 0)}
-            onClick={handleAdd}
-          >
-            Agregar
-          </button>
+          {mode === 'catalog' ? (
+            <button
+              type="button"
+              className="btn-primary"
+              disabled={!selectedProduct || (!addWithoutLot && selectedLots.length === 0 && lots.length > 0)}
+              onClick={handleAdd}
+            >
+              Agregar
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="btn-primary"
+              disabled={!manualName.trim()}
+              onClick={handleAddManual}
+            >
+              Agregar fila
+            </button>
+          )}
         </>
       }
     >
       <div className="space-y-4">
-        {/* Buscador */}
-        <div className="flex gap-2">
-          <div className="relative flex-1">
-            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && doSearch()}
-              placeholder="Nombre del producto..."
-              className="w-full rounded-lg border border-slate-200 py-2 pl-9 pr-3 text-sm focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
-            />
-          </div>
-          <button type="button" className="btn-secondary" onClick={doSearch} disabled={loading}>
-            {loading ? 'Buscando...' : 'Buscar'}
+        {/* Toggle modo */}
+        <div className="flex gap-1 rounded-lg bg-slate-100 p-1">
+          <button
+            type="button"
+            onClick={() => setMode('catalog')}
+            className={clsx('flex-1 rounded-md px-3 py-1.5 text-xs font-medium transition-colors',
+              mode === 'catalog' ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500 hover:text-slate-700')}
+          >
+            Desde catálogo
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode('manual')}
+            className={clsx('flex-1 rounded-md px-3 py-1.5 text-xs font-medium transition-colors',
+              mode === 'manual' ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500 hover:text-slate-700')}
+          >
+            Entrada manual
           </button>
         </div>
 
-        {/* Lista de productos */}
-        {!selectedProduct && products.length > 0 && (
-          <div className="max-h-48 overflow-y-auto rounded-lg border border-slate-200">
-            {products.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => selectProduct(p)}
-                className="flex w-full items-center gap-2 border-b border-slate-100 px-3 py-2 text-left text-sm hover:bg-slate-50 last:border-0"
-              >
-                <span className="font-medium text-slate-900">{p.name}</span>
-                <span className="ml-auto rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-500">
-                  {hojaDeProducto(p.product_type, p.generic_name)}
-                </span>
-              </button>
-            ))}
+        {/* Entrada manual */}
+        {mode === 'manual' && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="sm:col-span-2">
+              <label className="mb-1 block text-xs font-medium text-slate-700">Nombre del producto <span className="text-danger-500">*</span></label>
+              <input className="input" value={manualName} onChange={(e) => setManualName(e.target.value)} placeholder="Ej: Alcohol antiséptico 70%" autoFocus />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">N.° de lote</label>
+              <input className="input" value={manualLot} onChange={(e) => setManualLot(e.target.value)} placeholder="S/L si no aplica" />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">Vencimiento</label>
+              <input className="input" type="date" value={manualVenc} onChange={(e) => setManualVenc(e.target.value)} />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">Reg. INVIMA</label>
+              <input className="input" value={manualInvima} onChange={(e) => setManualInvima(e.target.value)} placeholder="2024M-0000000" />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">Fabricante</label>
+              <input className="input" value={manualFabricante} onChange={(e) => setManualFabricante(e.target.value)} placeholder="Nombre del fabricante" />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="mb-1 block text-xs font-medium text-slate-700">Proveedor</label>
+              <input className="input" value={manualProveedor} onChange={(e) => setManualProveedor(e.target.value)} placeholder="Nombre del proveedor" />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">Saldo anterior</label>
+              <input className="input text-right tabular-nums" inputMode="decimal" value={manualSaldo} onChange={(e) => setManualSaldo(e.target.value)} placeholder="0" />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">Total entradas</label>
+              <input className="input text-right tabular-nums" inputMode="decimal" value={manualEntradas} onChange={(e) => setManualEntradas(e.target.value)} placeholder="0" />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">Total salidas</label>
+              <input className="input text-right tabular-nums" inputMode="decimal" value={manualSalidas} onChange={(e) => setManualSalidas(e.target.value)} placeholder="0" />
+            </div>
           </div>
         )}
 
-        {/* Producto seleccionado → elegir lotes */}
-        {selectedProduct && (
-          <div className="space-y-3">
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-medium text-slate-900">{selectedProduct.name}</span>
-              <button type="button" className="text-xs text-accent-600 hover:underline" onClick={() => { setSelectedProduct(null); setLots([]); }}>
-                Cambiar
+        {/* Buscador desde catálogo */}
+        {mode === 'catalog' && (
+          <>
+            <div className="flex gap-2">
+              <div className="relative flex-1">
+                <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && doSearch()}
+                  placeholder="Nombre del producto..."
+                  className="w-full rounded-lg border border-slate-200 py-2 pl-9 pr-3 text-sm focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
+                />
+              </div>
+              <button type="button" className="btn-secondary" onClick={doSearch} disabled={loading}>
+                {loading ? 'Buscando...' : 'Buscar'}
               </button>
             </div>
 
-            {lotsLoading ? (
-              <p className="text-sm text-slate-500">Cargando lotes...</p>
-            ) : lots.length === 0 ? (
-              <div className="space-y-2">
-                <p className="text-sm text-slate-500">Este producto no tiene lotes disponibles (o ya todos estan en el Kardex).</p>
-                <label className="flex cursor-pointer items-center gap-2 text-sm text-slate-700">
-                  <input type="checkbox" checked={addWithoutLot} onChange={(e) => setAddWithoutLot(e.target.checked)}
-                    className="h-4 w-4 rounded border-slate-300 text-primary-600 focus:ring-primary-500" />
-                  Agregar sin lote (S/L)
-                </label>
-              </div>
-            ) : (
-              <div className="max-h-40 space-y-1.5 overflow-y-auto rounded-lg border border-slate-200 p-3">
-                {lots.map((l) => (
-                  <label key={l.id} className="flex cursor-pointer items-center gap-2 rounded px-1 py-0.5 hover:bg-slate-50">
-                    <input
-                      type="checkbox"
-                      checked={selectedLots.includes(l.id)}
-                      onChange={() => toggleLot(l.id)}
-                      className="h-4 w-4 rounded border-slate-300 text-primary-600 focus:ring-primary-500"
-                    />
-                    <span className="text-sm text-slate-900">Lote {l.lot_number}</span>
-                    <span className="text-xs text-slate-500">
-                      Venc. {l.expiry_date ? l.expiry_date.slice(0, 7) : 'N/A'} — Stock: {formatNumber(l.current_quantity)}
+            {/* Lista de productos */}
+            {!selectedProduct && products.length > 0 && (
+              <div className="max-h-48 overflow-y-auto rounded-lg border border-slate-200">
+                {products.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => selectProduct(p)}
+                    className="flex w-full items-center gap-2 border-b border-slate-100 px-3 py-2 text-left text-sm hover:bg-slate-50 last:border-0"
+                  >
+                    <span className="font-medium text-slate-900">{p.name}</span>
+                    <span className="ml-auto rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-500">
+                      {hojaDeProducto(p.product_type, p.generic_name)}
                     </span>
-                  </label>
+                  </button>
                 ))}
               </div>
             )}
-          </div>
+
+            {/* Producto seleccionado → elegir lotes */}
+            {selectedProduct && (
+              <div className="space-y-3">
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-medium text-slate-900">{selectedProduct.name}</span>
+                  <button type="button" className="text-xs text-accent-600 hover:underline" onClick={() => { setSelectedProduct(null); setLots([]); }}>
+                    Cambiar
+                  </button>
+                </div>
+
+                {lotsLoading ? (
+                  <p className="text-sm text-slate-500">Cargando lotes...</p>
+                ) : lots.length === 0 ? (
+                  <div className="space-y-2">
+                    <p className="text-sm text-slate-500">Este producto no tiene lotes disponibles (o ya todos están en el Kardex).</p>
+                    <label className="flex cursor-pointer items-center gap-2 text-sm text-slate-700">
+                      <input type="checkbox" checked={addWithoutLot} onChange={(e) => setAddWithoutLot(e.target.checked)}
+                        className="h-4 w-4 rounded border-slate-300 text-primary-600 focus:ring-primary-500" />
+                      Agregar sin lote (S/L)
+                    </label>
+                  </div>
+                ) : (
+                  <div className="max-h-40 space-y-1.5 overflow-y-auto rounded-lg border border-slate-200 p-3">
+                    {lots.map((l) => (
+                      <label key={l.id} className="flex cursor-pointer items-center gap-2 rounded px-1 py-0.5 hover:bg-slate-50">
+                        <input
+                          type="checkbox"
+                          checked={selectedLots.includes(l.id)}
+                          onChange={() => toggleLot(l.id)}
+                          className="h-4 w-4 rounded border-slate-300 text-primary-600 focus:ring-primary-500"
+                        />
+                        <span className="text-sm text-slate-900">Lote {l.lot_number}</span>
+                        <span className="text-xs text-slate-500">
+                          Venc. {l.expiry_date ? l.expiry_date.slice(0, 7) : 'N/A'} — Stock: {formatNumber(l.current_quantity)}
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </>
         )}
       </div>
     </Modal>
@@ -373,6 +510,8 @@ function ImportResult({ result }: { result: KardexImportResult }) {
 // ── Página principal ──────────────────────────────────────────────────────────
 
 export default function KardexBodegaPage() {
+  const { user } = useAuth();
+  const readonly = user?.role === 'visor_bodega';
   const qc = useQueryClient();
   const months = recentMonths();
   const [period, setPeriod] = useState(months[1].value); // mes anterior por defecto
@@ -549,6 +688,14 @@ export default function KardexBodegaPage() {
             Guardado {new Date(draftQ.data.updated_at).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' })}
           </span>
         )}
+        {draftQ.data?.synced_count_at && (
+          <span className="inline-flex items-center gap-1.5 rounded-md bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-700 ring-1 ring-inset ring-blue-200">
+            <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" />
+            </svg>
+            Actualizado desde {draftQ.data.synced_count_name ? `«${draftQ.data.synced_count_name}»` : 'conteo físico'} · {new Date(draftQ.data.synced_count_at).toLocaleDateString('es-CO', { day: '2-digit', month: 'short' })} {new Date(draftQ.data.synced_count_at).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' })}
+          </span>
+        )}
         {saveMutation.isPending && (
           <span className="flex items-center gap-1 text-xs text-slate-400">
             <Save className="h-3 w-3 animate-pulse" /> Guardando…
@@ -561,19 +708,21 @@ export default function KardexBodegaPage() {
         )}
 
         <div className="ml-auto flex flex-wrap gap-2">
-          {/* Guardar manual */}
-          <button
-            type="button"
-            className="btn-secondary"
-            disabled={!dirty || saveMutation.isPending}
-            onClick={handleManualSave}
-            title="Guardar cambios ahora"
-          >
-            <Save className={clsx('h-4 w-4', saveMutation.isPending && 'animate-pulse')} />
-            Guardar
-          </button>
+          {/* Guardar manual — solo para quien puede editar */}
+          {!readonly && (
+            <button
+              type="button"
+              className="btn-secondary"
+              disabled={!dirty || saveMutation.isPending}
+              onClick={handleManualSave}
+              title="Guardar cambios ahora"
+            >
+              <Save className={clsx('h-4 w-4', saveMutation.isPending && 'animate-pulse')} />
+              Guardar
+            </button>
+          )}
 
-          {/* Exportar a Excel */}
+          {/* Exportar a Excel — disponible para todos */}
           <button
             type="button"
             className="btn-secondary"
@@ -588,44 +737,46 @@ export default function KardexBodegaPage() {
             Exportar Excel
           </button>
 
-          {/* Subir Excel de Jair (AD-LAB-FOK-01) */}
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".xlsx,.xls"
-            className="hidden"
-            onChange={handleFileChange}
-          />
-          {/* Subir el Kardex consolidado mensual de Jair (AD-LAB-FOK-01) */}
-          <button
-            type="button"
-            className="btn-secondary"
-            disabled={uploadPreviewMutation.isPending}
-            onClick={() => fileInputRef.current?.click()}
-            title="Cargar el Kardex mensual de Jair (AD-LAB-FOK-01)"
-          >
-            <FileSpreadsheet className={clsx('h-4 w-4', uploadPreviewMutation.isPending && 'animate-pulse')} />
-            {uploadPreviewMutation.isPending ? 'Leyendo Excel…' : 'Subir Kardex'}
-          </button>
-
-          <button
-            type="button"
-            className="btn-secondary"
-            disabled={previewMutation.isPending}
-            onClick={() => previewMutation.mutate()}
-          >
-            <RefreshCw className={clsx('h-4 w-4', previewMutation.isPending && 'animate-spin')} />
-            Vista previa
-          </button>
-          <button
-            type="button"
-            className="btn-primary"
-            disabled={isImported || importMutation.isPending}
-            onClick={() => setShowImportModal(true)}
-          >
-            <Upload className="h-4 w-4" />
-            Importar al inventario
-          </button>
+          {/* Botones de escritura — solo para quien puede editar */}
+          {!readonly && (
+            <>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".xlsx,.xls"
+                className="hidden"
+                onChange={handleFileChange}
+              />
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={uploadPreviewMutation.isPending}
+                onClick={() => fileInputRef.current?.click()}
+                title="Cargar el Kardex mensual de Jair (AD-LAB-FOK-01)"
+              >
+                <FileSpreadsheet className={clsx('h-4 w-4', uploadPreviewMutation.isPending && 'animate-pulse')} />
+                {uploadPreviewMutation.isPending ? 'Leyendo Excel…' : 'Subir Kardex'}
+              </button>
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={previewMutation.isPending}
+                onClick={() => previewMutation.mutate()}
+              >
+                <RefreshCw className={clsx('h-4 w-4', previewMutation.isPending && 'animate-spin')} />
+                Vista previa
+              </button>
+              <button
+                type="button"
+                className="btn-primary"
+                disabled={isImported || importMutation.isPending}
+                onClick={() => setShowImportModal(true)}
+              >
+                <Upload className="h-4 w-4" />
+                Importar al inventario
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -656,7 +807,7 @@ export default function KardexBodegaPage() {
             </button>
           );
         })}
-        {!isImported && (
+        {!isImported && !readonly && (
           <button
             type="button"
             className="ml-2 inline-flex items-center gap-1 rounded-lg border border-dashed border-slate-300 px-3 py-2 text-sm font-medium text-slate-600 hover:border-accent-400 hover:text-accent-700"
@@ -695,7 +846,8 @@ export default function KardexBodegaPage() {
                 <RowEditor
                   key={`${row.nombre}__${row.lote}__${idx}`}
                   row={row}
-                  onChange={(upd) => handleRowChange(activeTab, idx, upd)}
+                  onChange={readonly ? () => {} : (upd) => handleRowChange(activeTab, idx, upd)}
+                  readonly={readonly}
                 />
               ))}
             </tbody>

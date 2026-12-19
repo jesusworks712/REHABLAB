@@ -21,6 +21,7 @@ export const ROLE_COLORS: Record<UserRole, string> = {
   auditor: '#8a6d00',
   bacteriologo: '#64748b',
   estadistica: '#c2417f',
+  visor_bodega: '#475569',
 };
 
 /** Color de las aristas (neutro; la identidad la llevan los nodos) */

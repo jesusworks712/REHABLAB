@@ -1,4 +1,4 @@
-"""Modelos del flujo real del laboratorio (migración 006).
+﻿"""Modelos del flujo real del laboratorio (migración 006).
 
 Equipos, Kardex del bacteriólogo, períodos contables, producción importada del Cubo de
 Enterprise, estadística para pedido, conciliación mensual y traslados.
@@ -48,6 +48,8 @@ class LabEquipment(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(default=ahora_utc)
     updated_at: Mapped[datetime] = mapped_column(default=ahora_utc, onupdate=ahora_utc)
+    synced_count_at: Mapped[datetime | None] = mapped_column()
+    synced_count_name: Mapped[str | None] = mapped_column(Text)
 
     section = relationship("LabSection")
     procedures = relationship("EquipmentProcedure", cascade="all, delete-orphan", back_populates="equipment")
@@ -261,6 +263,8 @@ class PhysicalCount(Base):
     closed_by: Mapped[uuid.UUID | None] = _user_fk()
     created_at: Mapped[datetime] = mapped_column(default=ahora_utc)
     updated_at: Mapped[datetime] = mapped_column(default=ahora_utc, onupdate=ahora_utc)
+    synced_count_at: Mapped[datetime | None] = mapped_column()
+    synced_count_name: Mapped[str | None] = mapped_column(Text)
 
     items: Mapped[list["PhysicalCountItem"]] = relationship(back_populates="count", order_by="PhysicalCountItem.id")
 
@@ -352,6 +356,27 @@ class StorageTemperatureLog(Base):
     min_allowed: Mapped[float | None] = mapped_column(Numeric(5, 2))
     max_allowed: Mapped[float | None] = mapped_column(Numeric(5, 2))
     out_of_range: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    action_taken: Mapped[str | None] = mapped_column(Text)
+    recorded_by: Mapped[uuid.UUID] = _user_fk(False)
+    recorded_at: Mapped[datetime] = mapped_column(default=ahora_utc)
+    corrected_by: Mapped[uuid.UUID | None] = _user_fk()
+    corrected_at: Mapped[datetime | None] = mapped_column()
+    correction_reason: Mapped[str | None] = mapped_column(Text)
+
+
+class SectionEnvironmentLog(Base):
+    """Lectura de temperatura/humedad de una sección del laboratorio. Migración 025."""
+
+    __tablename__ = "section_environment_logs"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    section_id: Mapped[int] = mapped_column(ForeignKey("lab_sections.id"), nullable=False)
+    reading_date: Mapped[date] = mapped_column(Date, nullable=False)
+    shift: Mapped[str] = mapped_column(String(2), nullable=False)
+    temperature: Mapped[float | None] = mapped_column(Numeric(5, 2))
+    humidity: Mapped[float | None] = mapped_column(Numeric(5, 2))
+    temp_out_of_range: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    humidity_out_of_range: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     action_taken: Mapped[str | None] = mapped_column(Text)
     recorded_by: Mapped[uuid.UUID] = _user_fk(False)
     recorded_at: Mapped[datetime] = mapped_column(default=ahora_utc)
@@ -483,6 +508,8 @@ class ReagentVigilanceEvent(Base):
     created_by: Mapped[uuid.UUID] = _user_fk(False)
     created_at: Mapped[datetime] = mapped_column(default=ahora_utc)
     updated_at: Mapped[datetime] = mapped_column(default=ahora_utc, onupdate=ahora_utc)
+    synced_count_at: Mapped[datetime | None] = mapped_column()
+    synced_count_name: Mapped[str | None] = mapped_column(Text)
 
 
 # ---------------------------------------------------------------- Kardex digital de bodega (017)
@@ -499,3 +526,4 @@ class WarehouseKardexDraft(Base):
     updated_by: Mapped[uuid.UUID | None] = _user_fk()
     created_at: Mapped[datetime] = mapped_column(default=ahora_utc)
     updated_at: Mapped[datetime] = mapped_column(default=ahora_utc, onupdate=ahora_utc)
+

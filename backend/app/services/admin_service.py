@@ -200,6 +200,11 @@ async def listar_secciones(db: AsyncSession) -> list[dict]:
     return [{"id": s.id, "name": s.name, "code": s.code, "description": s.description, "is_active": s.is_active,
              "responsible_user_id": s.responsible_user_id, "responsible": nombres.get(s.responsible_user_id),
              "processed_in_lab": s.processed_in_lab, "enterprise_name": s.enterprise_name,
+             "tracks_environment": s.tracks_environment,
+             "env_temp_min": float(s.env_temp_min) if s.env_temp_min is not None else None,
+             "env_temp_max": float(s.env_temp_max) if s.env_temp_max is not None else None,
+             "env_humidity_min": float(s.env_humidity_min) if s.env_humidity_min is not None else None,
+             "env_humidity_max": float(s.env_humidity_max) if s.env_humidity_max is not None else None,
              "products": productos.get(s.id, 0)}
             for s in (await db.execute(select(LabSection).order_by(LabSection.name))).scalars()]
 

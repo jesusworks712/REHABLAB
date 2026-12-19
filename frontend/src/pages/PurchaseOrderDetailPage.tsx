@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowLeft, CheckCircle2, Download, History, Loader2, PackageCheck, Pencil, Send, Truck, XCircle } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Download, FileText, History, Loader2, PackageCheck, Pencil, Send, Truck, XCircle } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Link, useParams } from 'react-router-dom';
 
@@ -26,6 +26,7 @@ export default function PurchaseOrderDetailPage() {
   const action = useOrderAction(orderId);
   const [modal, setModal] = useState<'reject' | 'cancel' | 'receive' | null>(null);
   const [downloading, setDownloading] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
 
   if (order.isLoading) {
     return (
@@ -72,11 +73,28 @@ export default function PurchaseOrderDetailPage() {
     }
   };
 
+  const downloadPdf = async () => {
+    setDownloadingPdf(true);
+    try {
+      const name = await purchaseOrderService.downloadPdf(o.id);
+      toast.success(`Descargado: ${name}`);
+    } catch (error) {
+      toast.error(await blobErrorMessage(error, 'No se pudo generar el PDF'));
+    } finally {
+      setDownloadingPdf(false);
+    }
+  };
+
   const busy = action.isPending;
   const DownloadButton = (
-    <button type="button" className="btn-secondary" onClick={download} disabled={downloading}>
-      {downloading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Download className="h-4 w-4" aria-hidden />} Descargar Excel
-    </button>
+    <>
+      <button type="button" className="btn-secondary" onClick={download} disabled={downloading}>
+        {downloading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Download className="h-4 w-4" aria-hidden />} Descargar Excel
+      </button>
+      <button type="button" className="btn-secondary" onClick={downloadPdf} disabled={downloadingPdf}>
+        {downloadingPdf ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <FileText className="h-4 w-4" aria-hidden />} Descargar PDF
+      </button>
+    </>
   );
 
   return (

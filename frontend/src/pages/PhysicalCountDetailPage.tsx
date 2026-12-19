@@ -26,6 +26,29 @@ import { COUNT_STATUS } from './PhysicalCountsPage';
 
 type Draft = Record<number, { counted: string; notes: string }>;
 type Filter = 'all' | 'pending' | 'diff';
+type CategoryFilter = 'all' | 'reactivos' | 'insumos' | 'dispositivos' | 'medicamentos';
+
+const SHEET_OPTIONS = [
+  { value: 'REACTIVOS', label: 'Reactivos' },
+  { value: 'INSUMOS', label: 'Insumos' },
+  { value: 'DISPOSITIVOS MEDICOS', label: 'Dispositivos médicos' },
+  { value: 'MEDICAMENTO', label: 'Medicamentos' },
+] as const;
+
+type Sheet = (typeof SHEET_OPTIONS)[number]['value'];
+
+const HOJAS_VALIDAS = new Set(SHEET_OPTIONS.map((s) => s.value));
+
+function getSheet(item: { product_type?: string | null; product_generic_name?: string | null }): Sheet | null {
+  const gn = (item.product_generic_name ?? '').toUpperCase();
+  if (HOJAS_VALIDAS.has(gn as Sheet)) return gn as Sheet;
+  const TIPO_A_HOJA: Record<string, Sheet> = {
+    reactivo: 'REACTIVOS', reactivo_auxiliar: 'REACTIVOS', control: 'REACTIVOS',
+    calibrador: 'REACTIVOS', diluyente: 'REACTIVOS', solucion_lavado: 'REACTIVOS',
+    insumo: 'INSUMOS',
+  };
+  return TIPO_A_HOJA[item.product_type ?? ''] ?? null;
+}
 
 const toDraft = (c: PhysicalCount): Draft =>
   Object.fromEntries(c.items.map((i) => [i.id, { counted: i.counted_quantity == null ? '' : String(i.counted_quantity), notes: i.notes ?? '' }]));
@@ -33,6 +56,31 @@ const toDraft = (c: PhysicalCount): Draft =>
 const signed = (v: number) => (v > 0 ? `+${formatNumber(v)}` : formatNumber(v));
 
 const FILTER_LABELS: Record<Filter, string> = { all: 'Todos', pending: 'Sin contar', diff: 'Con diferencia' };
+
+const CATEGORY_LABELS: Record<CategoryFilter, string> = {
+  all: 'Todo',
+  reactivos: 'Reactivos',
+  insumos: 'Insumos',
+  dispositivos: 'Dispositivos médicos',
+  medicamentos: 'Medicamentos',
+};
+
+const PRODUCT_TYPE_CATEGORY: Record<string, CategoryFilter> = {
+  reactivo: 'reactivos', reactivo_auxiliar: 'reactivos', control: 'reactivos',
+  calibrador: 'reactivos', diluyente: 'reactivos', solucion_lavado: 'reactivos',
+  insumo: 'insumos',
+};
+
+function getItemCategory(item: { product_type?: string | null; product_name?: string }): CategoryFilter {
+  if (item.product_type) {
+    const cat = PRODUCT_TYPE_CATEGORY[item.product_type];
+    if (cat) return cat;
+  }
+  const name = (item.product_name ?? '').toLowerCase();
+  if (name.includes('medicamento') || name.includes('fármaco')) return 'medicamentos';
+  if (name.includes('dispositivo') || name.includes('jeringa') || name.includes('tubo') || name.includes('aguja')) return 'dispositivos';
+  return 'insumos';
+}
 
 export default function PhysicalCountDetailPage() {
   const id = Number(useParams().id);
@@ -43,6 +91,7 @@ export default function PhysicalCountDetailPage() {
   const canAdjust = permissions.adjustCount(user?.role);
   const [draft, setDraft] = useState<Draft>({});
   const [filter, setFilter] = useState<Filter>('all');
+  const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>('all');
   const [confirmFinish, setConfirmFinish] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -90,6 +139,7 @@ export default function PhysicalCountDetailPage() {
     onSuccess: ({ data: c }) => {
       setConfirmFinish(false);
       onSaved(c, 'Conteo finalizado');
+      toast.success('Kardex de bodega actualizado con los saldos del conteo', { duration: 5000 });
     },
     onError: (e) => {
       setConfirmFinish(false);
@@ -120,6 +170,15 @@ export default function PhysicalCountDetailPage() {
       qc.invalidateQueries({ queryKey: ['physical-counts'] });
       toast.success('Conteo eliminado');
       navigate('/inventario/conteos');
+    },
+    onError: (e) => toast.error(getErrorMessage(e)),
+  });
+  const assignCat = useMutation({
+    mutationFn: ({ itemId, sheet }: { itemId: number; sheet: string }) =>
+      physicalCountService.assignCategory(itemId, sheet),
+    onSuccess: () => {
+      count.refetch();
+      toast.success('Categoría actualizada y Kardex de bodega sincronizado');
     },
     onError: (e) => toast.error(getErrorMessage(e)),
   });
@@ -245,6 +304,30 @@ export default function PhysicalCountDetailPage() {
         );
       },
     },
+    {
+      key: 'category',
+      header: 'Categoría Kardex',
+      hideOnMobile: true,
+      render: (i) => {
+        const current = getSheet(i);
+        return (
+          <select
+            className="rounded border border-slate-200 bg-white px-2 py-0.5 text-xs text-slate-700 focus:border-accent focus:outline-none print:hidden"
+            value={current ?? ''}
+            aria-label={`Categoría de ${i.product_name}`}
+            disabled={assignCat.isPending}
+            onChange={(e) => {
+              if (e.target.value) assignCat.mutate({ itemId: i.id, sheet: e.target.value });
+            }}
+          >
+            <option value="">— Sin categoría —</option>
+            {SHEET_OPTIONS.map((s) => (
+              <option key={s.value} value={s.value}>{s.label}</option>
+            ))}
+          </select>
+        );
+      },
+    },
   ];
 
   return (
@@ -319,8 +402,9 @@ export default function PhysicalCountDetailPage() {
 
       <DataTable
         data={data.items.filter((i) => {
-          if (filter === 'pending') return i.counted_quantity == null;
-          if (filter === 'diff') return i.difference != null && Math.abs(i.difference) > 1e-9;
+          if (filter === 'pending' && i.counted_quantity != null) return false;
+          if (filter === 'diff' && (i.difference == null || Math.abs(i.difference) <= 1e-9)) return false;
+          if (categoryFilter !== 'all' && getItemCategory(i) !== categoryFilter) return false;
           return true;
         })}
         columns={columns}
@@ -330,22 +414,41 @@ export default function PhysicalCountDetailPage() {
         searchPlaceholder="Buscar producto, código o lote"
         rowClassName={(i) => (i.counted_quantity == null && editable ? 'bg-warning-50/60' : undefined)}
         toolbar={
-          <div className="flex gap-1.5 print:hidden">
-            {(Object.keys(FILTER_LABELS) as Filter[]).map((f) => (
-              <button
-                key={f}
-                type="button"
-                className={clsx(
-                  'rounded-full px-3 py-1 text-xs font-medium transition-colors',
-                  filter === f ? 'bg-accent text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200',
-                )}
-                onClick={() => setFilter(f)}
-              >
-                {FILTER_LABELS[f]}
-                {f === 'pending' && s.pending > 0 && <span className="ml-1 tabular-nums">({s.pending})</span>}
-                {f === 'diff' && s.with_difference > 0 && <span className="ml-1 tabular-nums">({s.with_difference})</span>}
-              </button>
-            ))}
+          <div className="flex flex-col gap-2 print:hidden">
+            {/* Filtros de categoría */}
+            <div className="flex flex-wrap gap-1.5">
+              {(Object.keys(CATEGORY_LABELS) as CategoryFilter[]).map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  className={clsx(
+                    'rounded-full px-3 py-1 text-xs font-medium transition-colors',
+                    categoryFilter === c ? 'bg-brand text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200',
+                  )}
+                  onClick={() => setCategoryFilter(c)}
+                >
+                  {CATEGORY_LABELS[c]}
+                </button>
+              ))}
+            </div>
+            {/* Filtros de estado */}
+            <div className="flex gap-1.5">
+              {(Object.keys(FILTER_LABELS) as Filter[]).map((f) => (
+                <button
+                  key={f}
+                  type="button"
+                  className={clsx(
+                    'rounded-full px-3 py-1 text-xs font-medium transition-colors',
+                    filter === f ? 'bg-accent text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200',
+                  )}
+                  onClick={() => setFilter(f)}
+                >
+                  {FILTER_LABELS[f]}
+                  {f === 'pending' && s.pending > 0 && <span className="ml-1 tabular-nums">({s.pending})</span>}
+                  {f === 'diff' && s.with_difference > 0 && <span className="ml-1 tabular-nums">({s.with_difference})</span>}
+                </button>
+              ))}
+            </div>
           </div>
         }
       />

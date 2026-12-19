@@ -1,4 +1,4 @@
-"""Gestiona los borradores del Kardex digital de bodega (migración 017).
+﻿"""Gestiona los borradores del Kardex digital de bodega (migración 017).
 
 Un borrador almacena las filas que Jair ha llenado en la app para un mes dado.
 Cuando confirma, se llama a kardex_jair_service.procesar() con los datos del borrador.
@@ -93,6 +93,8 @@ async def obtener_borrador(db: AsyncSession, period: str) -> dict:
             "status": draft.status,
             "rows": draft.rows,
             "updated_at": draft.updated_at.isoformat(),
+            "synced_count_at": draft.synced_count_at.isoformat() if draft.synced_count_at else None,
+            "synced_count_name": draft.synced_count_name,
         }
     # Sin borrador o borrador vacío → esqueleto desde los lotes del sistema
     filas = await _esqueleto_desde_sistema(db)
@@ -101,6 +103,8 @@ async def obtener_borrador(db: AsyncSession, period: str) -> dict:
         "status": "borrador",
         "rows": filas,
         "updated_at": None,
+        "synced_count_at": None,
+        "synced_count_name": None,
     }
 
 
@@ -215,6 +219,84 @@ async def importar_borrador(
         await db.commit()
 
     return resultado
+
+
+async def sincronizar_desde_conteo(
+    db: AsyncSession,
+    period: str,
+    items: list[dict],
+    user_id: uuid.UUID,
+    count_name: str | None = None,
+) -> None:
+    """Actualiza el borrador del Kardex de bodega con las cantidades y categorías del conteo.
+
+    - Actualiza saldo_anterior con counted_quantity para cada lote encontrado.
+    - Actualiza hoja (sección) según la categoría asignada en el conteo (product_generic_name).
+    - Si no hay borrador, construye el esqueleto y aplica los saldos.
+    - Respeta total_entradas y total_salidas que Jair haya llenado manualmente.
+    """
+    from app.utils.dates import ahora_utc as _ahora
+    result = await db.execute(
+        select(WarehouseKardexDraft).where(WarehouseKardexDraft.period == period)
+    )
+    draft = result.scalar_one_or_none()
+    rows: list[dict] = draft.rows if draft and draft.rows else await _esqueleto_desde_sistema(db)
+
+    # índice por lot_number para actualización rápida
+    por_lote: dict[str, int] = {}
+    for idx, row in enumerate(rows):
+        lote = (row.get("lote") or "").strip()
+        if lote:
+            por_lote[lote] = idx
+
+    for item in items:
+        if item.get("counted_quantity") is None:
+            continue
+        lot_number = (item.get("lot_number") or "").strip()
+        if not lot_number:
+            continue
+
+        # Categoría (hoja) elegida por Jair en el conteo
+        generic_name = (item.get("product_generic_name") or "").upper().strip()
+        hoja_conteo = generic_name if generic_name in HOJAS_VALIDAS else None
+
+        if lot_number in por_lote:
+            idx = por_lote[lot_number]
+            rows[idx]["saldo_anterior"] = float(item["counted_quantity"])
+            if hoja_conteo:
+                rows[idx]["hoja"] = hoja_conteo
+        else:
+            # Lote que no estaba en el borrador previo — se agrega al final de la hoja correcta
+            hoja = hoja_conteo or "INSUMOS"
+            rows.append({
+                "hoja": hoja,
+                "nombre": item.get("product_name", ""),
+                "lote": lot_number,
+                "vencimiento": item.get("expiry_date").isoformat() if item.get("expiry_date") else None,
+                "invima": "",
+                "fabricante": "",
+                "proveedor": "",
+                "saldo_anterior": float(item["counted_quantity"]),
+                "total_entradas": 0.0,
+                "total_salidas": 0.0,
+                "dias_entradas": {},
+                "dias_salidas": {},
+            })
+
+    now = _ahora()
+    if draft is None:
+        draft = WarehouseKardexDraft(
+            period=period, rows=rows, status="borrador",
+            created_by=user_id, updated_by=user_id,
+            synced_count_at=now, synced_count_name=count_name,
+        )
+        db.add(draft)
+    else:
+        draft.rows = rows
+        draft.updated_by = user_id
+        draft.synced_count_at = now
+        draft.synced_count_name = count_name
+    # No commit aquí: el caller lo maneja en su propia transacción
 
 
 # ── Exportar a Excel ─────────────────────────────────────────────────────────

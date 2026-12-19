@@ -15,6 +15,8 @@ export interface AttentionItem {
   tone: 'urgent' | 'clear' | 'neutral';
   to: string;
   action: string;
+  /** Clase CSS extra para el texto de acción (ej. destacar una acción crítica) */
+  actionClass?: string;
 }
 
 /**
@@ -51,7 +53,7 @@ export default function AttentionStrip({ items, loading }: { items: AttentionIte
               </span>
             )}
             <span className="mt-1 text-xs text-muted">{loading ? ' ' : it.detail}</span>
-            <span className="mt-2 text-xs font-semibold text-primary-700 group-hover:underline">{it.action}</span>
+            <span className={clsx('mt-2 font-semibold group-hover:underline', it.actionClass ?? 'text-xs text-primary-700')}>{it.action}</span>
           </Link>
         ))}
       </div>

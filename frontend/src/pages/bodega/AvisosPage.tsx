@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowUpRight, BellRing, Check, Download, Plus } from 'lucide-react';
+import { ArrowUpRight, BellRing, Check, Download, FileText, Plus } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Link } from 'react-router-dom';
 import clsx from 'clsx';
@@ -14,11 +14,12 @@ import Modal from '@/components/ui/Modal';
 import PageHeader from '@/components/ui/PageHeader';
 import { SkeletonRows } from '@/components/ui/Skeleton';
 import { useAuth } from '@/hooks/useAuth';
-import { getErrorMessage } from '@/lib/errors';
+import { blobErrorMessage, getErrorMessage } from '@/lib/errors';
 import { emptyToNull } from '@/lib/forms';
 import { formatDateTime, formatNumber } from '@/lib/format';
 import { permissions } from '@/lib/permissions';
 import { invoiceService, noticeService } from '@/services/bodegaApi';
+import { purchaseOrderService } from '@/services/api';
 import { productService } from '@/services/api';
 import { kardexService } from '@/services/labApi';
 import type { NoticeInput, SupplyNotice } from '@/types';
@@ -158,9 +159,30 @@ function NuevoAvisoModal({ open, onClose }: { open: boolean; onClose: () => void
   );
 }
 
+const ORDER_STATUS_INFO: Record<string, { label: string; cls: string }> = {
+  borrador:               { label: 'Borrador',               cls: 'bg-slate-100 text-slate-700' },
+  pendiente_aprobacion:   { label: 'Pendiente de aprobación', cls: 'bg-warning-100 text-warning-800' },
+  aprobado:               { label: '✓ Aprobado',             cls: 'bg-green-100 text-green-800' },
+  enviado:                { label: '✓ Enviado al proveedor', cls: 'bg-green-100 text-green-800' },
+  parcialmente_recibido:  { label: '✓ Parcialmente recibido',cls: 'bg-green-100 text-green-800' },
+  recibido:               { label: '✓ Recibido',             cls: 'bg-green-100 text-green-800' },
+  cancelado:              { label: '✕ Cancelado',            cls: 'bg-danger-100 text-danger-800' },
+};
 // ------------------------------------------------------------------ Tarjeta
 function Aviso({ n, onAttend, onEscalate }: { n: SupplyNotice; onAttend: () => void; onEscalate: () => void }) {
   const abierto = n.status === 'abierto';
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const handlePdf = async () => {
+    if (!n.purchase_order_id) return;
+    setDownloadingPdf(true);
+    try {
+      await purchaseOrderService.downloadPdf(n.purchase_order_id);
+    } catch (e) {
+      toast.error(await blobErrorMessage(e, 'No se pudo generar el PDF'));
+    } finally {
+      setDownloadingPdf(false);
+    }
+  };
   return (
     <li
       className={clsx(
@@ -173,10 +195,25 @@ function Aviso({ n, onAttend, onEscalate }: { n: SupplyNotice; onAttend: () => v
         <Badge tone={KIND[n.kind].tone}>{KIND[n.kind].label}</Badge>
         {n.priority === 'importante' && abierto && <Badge tone="danger">Importante</Badge>}
         {!abierto && <Badge tone="success">Atendido</Badge>}
+        {n.kind === 'pedido_aprobacion' && n.order_status && ORDER_STATUS_INFO[n.order_status] && (
+          <span className={`inline-flex items-center rounded-full px-3 py-0.5 text-sm font-bold ${ORDER_STATUS_INFO[n.order_status].cls}`}>
+            {ORDER_STATUS_INFO[n.order_status].label}
+          </span>
+        )}
         <span className="ml-auto text-xs text-slate-500">
           #{n.id} · {formatDateTime(n.created_at)}
         </span>
       </div>
+      {n.kind === 'pedido_aprobacion' && n.order_note && (
+        <div className={clsx('mt-2 flex items-start gap-2 rounded-lg px-3 py-2 text-sm font-medium',
+          n.order_status === 'cancelado' ? 'bg-danger-50 text-danger-800' : 'bg-slate-50 text-slate-700'
+        )}>
+          <span className="mt-0.5 shrink-0 text-base leading-none">
+            {n.order_status === 'cancelado' ? '✕' : n.order_status === 'aprobado' ? '✓' : 'ℹ'}
+          </span>
+          <span><span className="font-semibold">Motivo:</span> {n.order_note}</span>
+        </div>
+      )}
       <p className="mt-2 text-sm text-slate-600">
         <span className="font-medium text-slate-900">{n.created_by}</span>
         {n.section && <> · {n.section}</>} → {n.target_roles.map((r) => DESTINO[r] ?? r).join(' y ')}
@@ -194,10 +231,21 @@ function Aviso({ n, onAttend, onEscalate }: { n: SupplyNotice; onAttend: () => v
       <p className="mt-2 whitespace-pre-line text-sm text-slate-800">{n.message}</p>
       <div className="mt-2 flex flex-wrap gap-3 text-sm">
         {n.order_number && n.purchase_order_id && (
-          <Link to={`/orders/${n.purchase_order_id}`} className="inline-flex items-center gap-1 text-primary-700 hover:underline">
-            Pedido {n.order_number} <ArrowUpRight className="h-3.5 w-3.5" aria-hidden />
-          </Link>
-        )}
+          <>
+            <Link to={`/orders/${n.purchase_order_id}`} className="inline-flex items-center gap-1 text-primary-700 hover:underline">
+              Pedido {n.order_number} <ArrowUpRight className="h-3.5 w-3.5" aria-hidden />
+            </Link>
+            <button
+              type="button"
+              className="inline-flex items-center gap-1 text-primary-700 hover:underline"
+              onClick={handlePdf}
+              disabled={downloadingPdf}
+            >
+              <FileText className="h-3.5 w-3.5" aria-hidden />
+              {downloadingPdf ? 'Generando…' : 'Descargar PDF'}
+            </button>
+          </>
+        )}
         {n.invoice_id && (
           <button
             type="button"

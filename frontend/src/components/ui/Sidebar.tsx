@@ -43,6 +43,7 @@ import {
   X,
   ClipboardPen,
   ShieldAlert,
+  LifeBuoy,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { NavLink, useLocation } from 'react-router-dom';
@@ -51,6 +52,7 @@ import { useQuery } from '@tanstack/react-query';
 
 import { useActiveAlertCount } from '@/hooks/useAlerts';
 import { noticeService, requestService } from '@/services/bodegaApi';
+import { supportService } from '@/services/supportApi';
 import { useAuth } from '@/hooks/useAuth';
 import { permissions } from '@/lib/permissions';
 import type { UserRole } from '@/types';
@@ -73,6 +75,7 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
       { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true, visible: p.viewDashboard },
       { to: '/mapa', label: 'Mapa del sistema', icon: Network, visible: p.viewMap },
       { to: '/avisos', label: 'Avisos', icon: BellRing, visible: p.viewNotices },
+      { to: '/soporte', label: 'Soporte y mejoras', icon: LifeBuoy, visible: p.everyone },
     ],
   },
   {
@@ -240,6 +243,11 @@ export default function Sidebar({ mobileOpen, onClose, collapsed, onToggleCollap
     enabled: showRequests,
     refetchInterval: 60_000,
   });
+  const { data: supportCount } = useQuery({
+    queryKey: ['support', 'count'],
+    queryFn: async () => (await supportService.count()).data.count,
+    refetchInterval: 60_000,
+  });
   const [closedGroups, setClosedGroups] = useState<string[]>(readClosedGroups);
 
   const isTablet = useMediaQuery('(min-width: 768px) and (max-width: 1023px)');
@@ -376,6 +384,17 @@ export default function Sidebar({ mobileOpen, onClose, collapsed, onToggleCollap
                           aria-label={`${activeAlerts} alertas activas`}
                         >
                           {activeAlerts}
+                        </span>
+                      )}
+                      {to === '/soporte' && !!supportCount && (
+                        <span
+                          className={clsx(
+                            'rounded-full bg-primary-600 px-2 py-0.5 text-xs font-semibold text-white',
+                            !mobileOpen && clsx('md:absolute md:right-2 md:top-1 md:px-1.5 md:text-[10px]', !collapsed && 'lg:static lg:px-2 lg:text-xs'),
+                          )}
+                          aria-label={`${supportCount} tickets pendientes`}
+                        >
+                          {supportCount}
                         </span>
                       )}
                     </NavLink>

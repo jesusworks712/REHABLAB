@@ -59,6 +59,8 @@ class PurchaseOrderItem(Base):
     unit_price: Mapped[float] = mapped_column(Numeric(14, 2), nullable=False)
     total_price: Mapped[float] = mapped_column(Numeric(14, 2), nullable=False)
     quantity_received: Mapped[float] = mapped_column(Numeric(12, 4), default=0)
+    presentation: Mapped[str | None] = mapped_column(String(200))
+    item_tax_rate: Mapped[float | None] = mapped_column(Numeric(5, 2))
     notes: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(default=ahora_utc)
 

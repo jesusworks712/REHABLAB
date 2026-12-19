@@ -124,6 +124,11 @@ function SectionsTab() {
   const [responsible, setResponsible] = useState('');
   const [active, setActive] = useState(true);
   const [processed, setProcessed] = useState(true);
+  const [tracksEnv, setTracksEnv] = useState(false);
+  const [tMin, setTMin] = useState('');
+  const [tMax, setTMax] = useState('');
+  const [hMin, setHMin] = useState('');
+  const [hMax, setHMax] = useState('');
   const [error, setError] = useState<string | null>(null);
 
   const edit = (s: SectionConfig | null) => {
@@ -134,6 +139,11 @@ function SectionsTab() {
     setResponsible(s?.responsible_user_id ?? '');
     setActive(s?.is_active ?? true);
     setProcessed(s?.processed_in_lab ?? true);
+    setTracksEnv(s?.tracks_environment ?? false);
+    setTMin(s?.env_temp_min != null ? String(s.env_temp_min) : '');
+    setTMax(s?.env_temp_max != null ? String(s.env_temp_max) : '');
+    setHMin(s?.env_humidity_min != null ? String(s.env_humidity_min) : '');
+    setHMax(s?.env_humidity_max != null ? String(s.env_humidity_max) : '');
     setError(null);
     setOpen(true);
   };
@@ -148,6 +158,11 @@ function SectionsTab() {
           responsible_user_id: responsible || null,
           is_active: active,
           processed_in_lab: processed,
+          tracks_environment: tracksEnv,
+          env_temp_min: tMin.trim() ? parseFloat(tMin.replace(',', '.')) : null,
+          env_temp_max: tMax.trim() ? parseFloat(tMax.replace(',', '.')) : null,
+          env_humidity_min: hMin.trim() ? parseFloat(hMin.replace(',', '.')) : null,
+          env_humidity_max: hMax.trim() ? parseFloat(hMax.replace(',', '.')) : null,
         },
         editing?.id,
       ),
@@ -164,6 +179,16 @@ function SectionsTab() {
     { key: 'code', header: 'Código', render: (s) => <span className="font-mono text-xs">{s.code ?? '—'}</span> },
     { key: 'resp', header: 'Responsable', render: (s) => s.responsible ?? '—' },
     { key: 'products', header: 'Productos', align: 'right', render: (s) => <span className="tabular-nums">{s.products}</span> },
+    {
+      key: 'env',
+      header: 'Ambiente',
+      render: (s) => s.tracks_environment ? (
+        <span className="text-xs text-blue-600">
+          {s.env_temp_min != null || s.env_temp_max != null ? `${s.env_temp_min ?? '?'}–${s.env_temp_max ?? '?'} °C` : 'temp.'}
+          {(s.env_humidity_min != null || s.env_humidity_max != null) ? ` / ${s.env_humidity_min ?? '?'}–${s.env_humidity_max ?? '?'} %` : ''}
+        </span>
+      ) : <span className="text-xs text-muted">—</span>,
+    },
     {
       key: 'active',
       header: 'Estado',
@@ -243,6 +268,29 @@ function SectionsTab() {
               </span>
             </span>
           </label>
+          <label className="flex items-start gap-2 text-sm text-slate-700">
+            <input type="checkbox" className="mt-0.5" checked={tracksEnv} onChange={(e) => setTracksEnv(e.target.checked)} />
+            <span>
+              Control de temperatura y humedad
+              <span className="block text-xs text-slate-500">
+                Activa para registrar lecturas diarias de temperatura y humedad de esta sección en la planilla de Temperaturas → Secciones.
+              </span>
+            </span>
+          </label>
+          {tracksEnv && (
+            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-3">
+              <p className="text-xs font-medium text-slate-600">Rango de temperatura (°C)</p>
+              <div className="grid grid-cols-2 gap-3">
+                <FormField label="Mínima" inputMode="decimal" value={tMin} onChange={setTMin} placeholder="18" />
+                <FormField label="Máxima" inputMode="decimal" value={tMax} onChange={setTMax} placeholder="28" />
+              </div>
+              <p className="text-xs font-medium text-slate-600">Rango de humedad (%)</p>
+              <div className="grid grid-cols-2 gap-3">
+                <FormField label="Mínima" inputMode="decimal" value={hMin} onChange={setHMin} placeholder="40" />
+                <FormField label="Máxima" inputMode="decimal" value={hMax} onChange={setHMax} placeholder="70" />
+              </div>
+            </div>
+          )}
           {error && <p className="text-sm text-danger-700">{error}</p>}
         </form>
       </Modal>

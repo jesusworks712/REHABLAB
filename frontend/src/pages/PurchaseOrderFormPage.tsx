@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+﻿import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
-import { AlertTriangle, ArrowLeft, Loader2, Plus, Trash2 } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Loader2, Pencil, Plus, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
@@ -14,6 +14,8 @@ import { getErrorMessage } from '@/lib/errors';
 import { emptyToNull, parseDecimal } from '@/lib/forms';
 import { formatCOP, todayBogota } from '@/lib/format';
 import { PageSkeleton } from '@/components/ui/Skeleton';
+import ProductQuickModal from '@/components/orders/ProductQuickModal';
+import type { Product } from '@/types';
 
 interface Line {
   key: number;
@@ -22,12 +24,21 @@ interface Line {
   unit: string | null;
   quantity: string;
   unit_price: string;
+  presentation: string;
+  item_tax_rate: string;
 }
 
-const TAX_OPTIONS = [
-  { value: '0', label: 'No aplica (0 %)' },
-  { value: '5', label: '5 %' },
-  { value: '19', label: '19 %' },
+const PRESENTACIONES = [
+  'Frasco',
+  'Bolsita',
+  'Caja x 25',
+  'Caja x 40',
+  'Caja x 50',
+  'Caja x 100',
+  'Litro',
+  'Mililitros',
+  'Unidad',
+  'Kit',
 ];
 
 let nextKey = 1;
@@ -44,12 +55,12 @@ export default function PurchaseOrderFormPage() {
 
   const [supplierId, setSupplierId] = useState<number | null>(search.get('supplier') ? Number(search.get('supplier')) : null);
   const [lines, setLines] = useState<Line[]>([]);
-  const [taxRate, setTaxRate] = useState('0');
   const [delivery, setDelivery] = useState('');
   const [notes, setNotes] = useState('');
   const [toAdd, setToAdd] = useState<number | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [loaded, setLoaded] = useState(!isEdit);
+  const [productModal, setProductModal] = useState<'new' | number | null>(null);
   const supplier = useSupplier(supplierId ?? undefined);
   // Cuando el proveedor no tiene productos enlazados, mostramos todo el catálogo
   const allProducts = useProducts({ per_page: 500 });
@@ -67,9 +78,10 @@ export default function PurchaseOrderFormPage() {
           unit: i.unit,
           quantity: String(i.quantity),
           unit_price: String(i.unit_price),
+          presentation: i.presentation ?? '',
+          item_tax_rate: String(i.item_tax_rate ?? 0),
         })),
       );
-      setTaxRate(String(o.tax_rate));
       setDelivery(o.expected_delivery ?? '');
       setNotes(o.notes ?? '');
       setLoaded(true);
@@ -105,28 +117,44 @@ export default function PurchaseOrderFormPage() {
       if (!p) return;
       setLines((ls) => [
         ...ls,
-        { key: nextKey++, product_id: p.product_id, product_name: p.product_name, unit: p.unit, quantity: '', unit_price: p.unit_price != null ? String(p.unit_price) : '' },
+        { key: nextKey++, product_id: p.product_id, product_name: p.product_name, unit: p.unit, quantity: '', unit_price: p.unit_price != null ? String(p.unit_price) : '', presentation: '', item_tax_rate: '0' },
       ]);
     } else {
       const p = (allProducts.data?.data ?? []).find((x) => x.id === productId);
       if (!p) return;
       setLines((ls) => [
         ...ls,
-        { key: nextKey++, product_id: p.id, product_name: p.name, unit: p.unit?.abbreviation ?? null, quantity: '', unit_price: '' },
+        { key: nextKey++, product_id: p.id, product_name: p.name, unit: p.unit?.abbreviation ?? null, quantity: '', unit_price: '', presentation: '', item_tax_rate: '0' },
       ]);
     }
     setErrors((e) => ({ ...e, items: '' }));
   };
 
-  const setLine = (key: number, field: 'quantity' | 'unit_price', value: string) =>
+  const setLine = (key: number, field: 'quantity' | 'unit_price' | 'presentation' | 'item_tax_rate', value: string) =>
     setLines((ls) => ls.map((l) => (l.key === key ? { ...l, [field]: value } : l)));
 
-  const subtotal = lines.reduce((sum, l) => {
+  const handleProductSaved = (product: Product) => {
+    allProducts.refetch?.();
+    if (productModal === 'new') {
+      setLines((ls) => [
+        ...ls,
+        { key: nextKey++, product_id: product.id, product_name: product.name, unit: product.unit?.abbreviation ?? null, quantity: '', unit_price: '', presentation: product.presentation ?? '', item_tax_rate: '0' },
+      ]);
+    } else {
+      setLines((ls) => ls.map((l) => l.product_id === product.id ? { ...l, product_name: product.name, unit: product.unit?.abbreviation ?? null } : l));
+    }
+  };
+
+  // Calcula subtotal (sin IVA), IVA total (suma por linea) y total con IVA
+  const lineCalc = lines.map((l) => {
     const q = parseDecimal(l.quantity) ?? 0;
     const p = parseDecimal(l.unit_price) ?? 0;
-    return sum + (Number.isNaN(q) || Number.isNaN(p) ? 0 : Math.round(q * p * 100) / 100);
-  }, 0);
-  const tax = Math.round(subtotal * Number(taxRate)) / 100;
+    const lineSubtotal = Number.isNaN(q * p) ? 0 : Math.round(q * p * 100) / 100;
+    const lineTax = Math.round(lineSubtotal * Number(l.item_tax_rate) / 100 * 100) / 100;
+    return { lineSubtotal, lineTax, lineTotal: lineSubtotal + lineTax };
+  });
+  const subtotal = lineCalc.reduce((s, c) => s + c.lineSubtotal, 0);
+  const tax = lineCalc.reduce((s, c) => s + c.lineTax, 0);
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -151,8 +179,8 @@ export default function PurchaseOrderFormPage() {
     try {
       const saved = await save.mutateAsync({
         supplier_id: supplierId as number,
-        items: lines.map((l) => ({ product_id: l.product_id, quantity: parseDecimal(l.quantity) as number, unit_price: parseDecimal(l.unit_price) as number })),
-        tax_rate: Number(taxRate),
+        items: lines.map((l) => ({ product_id: l.product_id, quantity: parseDecimal(l.quantity) as number, unit_price: parseDecimal(l.unit_price) as number, presentation: l.presentation || null, item_tax_rate: Number(l.item_tax_rate) })),
+        tax_rate: 0,
         expected_delivery: delivery || null,
         notes: emptyToNull(notes),
       });
@@ -210,26 +238,36 @@ export default function PurchaseOrderFormPage() {
             options={supplierOptions}
             error={errors.supplier}
           />
-          <SelectField label="IVA" value={taxRate} onChange={setTaxRate} options={TAX_OPTIONS} hint="Muchos reactivos de diagnóstico están excluidos de IVA" />
           <FormField label="Entrega esperada" type="date" min={todayBogota()} value={delivery} onChange={setDelivery} error={errors.delivery} />
           <FormField label="Notas para el proveedor" multiline className="sm:col-span-2" value={notes} onChange={setNotes} />
         </section>
 
         <section className="card overflow-hidden">
           <div className="flex flex-col gap-3 border-b border-slate-200 p-4 sm:flex-row sm:items-end">
-            <div className="flex-1">
-              <Combobox
-                label="Agregar producto del catálogo"
-                value={toAdd}
-                onChange={addLine}
-                options={options}
-                placeholder={
-                  !supplierId ? 'Primero elige el proveedor'
-                  : (supplier.isLoading || allProducts.isLoading) ? 'Cargando productos…'
-                  : allProducts.isError ? 'Error al cargar productos — recarga la página'
-                  : `Busca por nombre o sección (${options.length} disponibles)…`
-                }
-              />
+            <div className="flex flex-1 items-end gap-2">
+              <div className="flex-1">
+                <Combobox
+                  label="Agregar producto del catálogo"
+                  value={toAdd}
+                  onChange={addLine}
+                  options={options}
+                  placeholder={
+                    !supplierId ? 'Primero elige el proveedor'
+                    : (supplier.isLoading || allProducts.isLoading) ? 'Cargando productos…'
+                    : allProducts.isError ? 'Error al cargar productos — recarga la página'
+                    : `Busca por nombre o sección (${options.length} disponibles)…`
+                  }
+                />
+              </div>
+              <button
+                type="button"
+                className="btn-secondary flex items-center gap-1 whitespace-nowrap text-sm"
+                onClick={() => setProductModal('new')}
+                title="Crear producto nuevo en el catálogo"
+              >
+                <Plus className="h-4 w-4" aria-hidden />
+                Nuevo producto
+              </button>
             </div>
             {supplierId && (
               <Link to={`/suppliers/${supplierId}`} className="btn-ghost text-sm">
@@ -247,8 +285,12 @@ export default function PurchaseOrderFormPage() {
               <thead className="bg-slate-50 text-xs font-semibold text-slate-600">
                 <tr>
                   <th className="px-4 py-3 text-left">Producto</th>
-                  <th className="px-4 py-3 text-right">Cantidad</th>
-                  <th className="px-4 py-3 text-right">Precio unitario</th>
+                  <th className="px-4 py-3 text-left">Presentacion</th>
+                  <th className="px-4 py-3 text-right">Cant.</th>
+                  <th className="px-4 py-3 text-right">Precio unit.</th>
+                  <th className="px-4 py-3 text-center">IVA</th>
+                  <th className="px-4 py-3 text-right">Antes IVA</th>
+                  <th className="px-4 py-3 text-right">IVA $</th>
                   <th className="px-4 py-3 text-right">Total</th>
                   <th className="px-4 py-3" />
                 </tr>
@@ -256,23 +298,47 @@ export default function PurchaseOrderFormPage() {
               <tbody className="divide-y divide-slate-100">
                 {lines.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="px-4 py-10 text-center text-slate-500">
+                    <td colSpan={9} className="px-4 py-10 text-center text-slate-500">
                       Agrega productos con el buscador de arriba
                     </td>
                   </tr>
                 ) : (
-                  lines.map((l) => {
-                    const q = parseDecimal(l.quantity) ?? 0;
-                    const p = parseDecimal(l.unit_price) ?? 0;
+                  lines.map((l, idx) => {
+                    const { lineSubtotal, lineTax, lineTotal } = lineCalc[idx];
                     const outside = hasCatalog && !catalogIds.has(l.product_id);
                     return (
                       <tr key={l.key} className={outside ? 'bg-danger-50/50' : undefined}>
                         <td className="px-4 py-2">
-                          <p className="font-medium text-slate-900">{l.product_name}</p>
+                          <div className="flex items-center gap-2">
+                            <span className="font-medium text-slate-900">{l.product_name}</span>
+                            <button type="button" className="btn-ghost p-0.5 text-slate-400 hover:text-brand" onClick={() => setProductModal(l.product_id)} title={`Editar ${l.product_name}`} aria-label={`Editar ${l.product_name}`}>
+                              <Pencil className="h-3 w-3" aria-hidden />
+                            </button>
+                          </div>
                           {outside && <p className="text-xs text-danger-700">No está en el catálogo de este proveedor</p>}
                         </td>
                         <td className="px-4 py-2">
-                          <div className="ml-auto flex w-36 items-center gap-1">
+                          <div className="flex w-44 flex-col gap-1">
+                            <select
+                              className="input text-sm"
+                              value={PRESENTACIONES.includes(l.presentation) ? l.presentation : ''}
+                              onChange={(e) => setLine(l.key, 'presentation', e.target.value)}
+                              aria-label={`Presentacion de ${l.product_name}`}
+                            >
+                              <option value="">-- elige --</option>
+                              {PRESENTACIONES.map((p) => <option key={p} value={p}>{p}</option>)}
+                            </select>
+                            <input
+                              className="input text-sm"
+                              placeholder="O escribe aqui"
+                              value={l.presentation}
+                              onChange={(e) => setLine(l.key, 'presentation', e.target.value)}
+                              aria-label={`Presentacion libre de ${l.product_name}`}
+                            />
+                          </div>
+                        </td>
+                        <td className="px-4 py-2">
+                          <div className="ml-auto flex w-32 items-center gap-1">
                             <input
                               className={`input text-right ${errors[`q${l.key}`] ? 'input-error' : ''}`}
                               inputMode="decimal"
@@ -294,7 +360,21 @@ export default function PurchaseOrderFormPage() {
                             aria-invalid={!!errors[`p${l.key}`]}
                           />
                         </td>
-                        <td className="whitespace-nowrap px-4 py-2 text-right tabular-nums">{formatCOP(Number.isNaN(q * p) ? 0 : q * p)}</td>
+                        <td className="px-4 py-2 text-center">
+                          <select
+                            className="input w-24 text-center text-sm"
+                            value={l.item_tax_rate}
+                            onChange={(e) => setLine(l.key, 'item_tax_rate', e.target.value)}
+                            aria-label={`IVA de ${l.product_name}`}
+                          >
+                            <option value="0">0 %</option>
+                            <option value="5">5 %</option>
+                            <option value="19">19 %</option>
+                          </select>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-2 text-right tabular-nums text-slate-600">{formatCOP(lineSubtotal)}</td>
+                        <td className="whitespace-nowrap px-4 py-2 text-right tabular-nums text-slate-500 text-sm">{lineTax > 0 ? formatCOP(lineTax) : '—'}</td>
+                        <td className="whitespace-nowrap px-4 py-2 text-right tabular-nums font-medium">{formatCOP(lineTotal)}</td>
                         <td className="px-4 py-2 text-right">
                           <button type="button" className="btn-ghost px-2 text-danger-700" onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} aria-label={`Quitar ${l.product_name}`}>
                             <Trash2 className="h-4 w-4" aria-hidden />
@@ -308,17 +388,17 @@ export default function PurchaseOrderFormPage() {
               {lines.length > 0 && (
                 <tfoot className="bg-slate-50 text-sm">
                   <tr>
-                    <td colSpan={3} className="px-4 py-2 text-right text-slate-600">Subtotal</td>
+                    <td colSpan={5} className="px-4 py-2 text-right text-slate-600">Subtotal (sin IVA)</td>
                     <td className="px-4 py-2 text-right tabular-nums">{formatCOP(subtotal)}</td>
                     <td />
                   </tr>
                   <tr>
-                    <td colSpan={3} className="px-4 py-2 text-right text-slate-600">IVA ({taxRate} %)</td>
+                    <td colSpan={5} className="px-4 py-2 text-right text-slate-600">IVA total</td>
                     <td className="px-4 py-2 text-right tabular-nums">{formatCOP(tax)}</td>
                     <td />
                   </tr>
                   <tr className="font-semibold text-slate-900">
-                    <td colSpan={3} className="px-4 py-2 text-right">Total</td>
+                    <td colSpan={5} className="px-4 py-2 text-right">Total con IVA</td>
                     <td className="px-4 py-2 text-right tabular-nums">{formatCOP(subtotal + tax)}</td>
                     <td />
                   </tr>
@@ -338,6 +418,13 @@ export default function PurchaseOrderFormPage() {
           </button>
         </div>
       </form>
+      {productModal !== null && (
+        <ProductQuickModal
+          productId={productModal === 'new' ? null : productModal}
+          onClose={() => setProductModal(null)}
+          onSaved={handleProductSaved}
+        />
+      )}
     </>
   );
 }

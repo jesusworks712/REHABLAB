@@ -117,6 +117,12 @@ class SectionWrite(BaseModel):
     # False = el área se remite a otro laboratorio (no cuenta en pedidos ni conciliación)
     processed_in_lab: bool = True
     is_active: bool = True
+    # Control de ambiente (temperatura/humedad) — migración 025
+    tracks_environment: bool = False
+    env_temp_min: float | None = Field(default=None, ge=-90, le=60)
+    env_temp_max: float | None = Field(default=None, ge=-90, le=60)
+    env_humidity_min: float | None = Field(default=None, ge=0, le=100)
+    env_humidity_max: float | None = Field(default=None, ge=0, le=100)
 
     _c = field_validator("name", "code", "description")(_limpio)
 
@@ -187,6 +193,22 @@ class TemperatureIn(BaseModel):
 
 class TemperatureCorrection(BaseModel):
     temperature: float = Field(ge=-90, le=60)
+    action_taken: str | None = Field(default=None, max_length=1000)
+    reason: str = Field(min_length=5, max_length=1000)
+
+
+class SectionEnvironmentIn(BaseModel):
+    section_id: int
+    reading_date: date | None = None
+    shift: Literal["am", "pm"]
+    temperature: float | None = Field(default=None, ge=-90, le=60)
+    humidity: float | None = Field(default=None, ge=0, le=100)
+    action_taken: str | None = Field(default=None, max_length=1000)
+
+
+class SectionEnvironmentCorrection(BaseModel):
+    temperature: float | None = Field(default=None, ge=-90, le=60)
+    humidity: float | None = Field(default=None, ge=0, le=100)
     action_taken: str | None = Field(default=None, max_length=1000)
     reason: str = Field(min_length=5, max_length=1000)
 

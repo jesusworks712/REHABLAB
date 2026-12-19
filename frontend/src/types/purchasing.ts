@@ -169,6 +169,8 @@ export interface OrderItemInput {
   product_id: number;
   quantity: number;
   unit_price: number;
+  presentation?: string | null;
+  item_tax_rate?: number;
   notes?: string | null;
 }
 
@@ -203,6 +205,7 @@ export interface OrderItem {
   skylab_code: string | null;
   unit: string | null;
   presentation: string | null;
+  item_tax_rate: number;
   quantity: number;
   unit_price: number;
   total_price: number;

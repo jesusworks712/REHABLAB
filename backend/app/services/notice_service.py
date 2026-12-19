@@ -80,8 +80,10 @@ async def _filas(db: AsyncSession, avisos: list[SupplyNotice], actor: User) -> l
     if sids:
         secciones = dict((await db.execute(select(LabSection.id, LabSection.name).where(LabSection.id.in_(sids)))).all())
     oids = {n.purchase_order_id for n in avisos if n.purchase_order_id}
-    pedidos = dict((await db.execute(select(PurchaseOrder.id, PurchaseOrder.order_number)
-                                     .where(PurchaseOrder.id.in_(oids)))).all()) if oids else {}
+    pedidos_rows = (await db.execute(select(PurchaseOrder.id, PurchaseOrder.order_number, PurchaseOrder.status,
+                                                     PurchaseOrder.cancel_reason, PurchaseOrder.rejection_reason)
+                                     .where(PurchaseOrder.id.in_(oids)))).all() if oids else []
+    pedidos = {r.id: r for r in pedidos_rows}
     iids = {n.invoice_id for n in avisos if n.invoice_id}
     facturas = {r.id: r for r in (await db.execute(
         select(PurchaseInvoice.id, PurchaseInvoice.file_name, PurchaseInvoice.invoice_number)
@@ -99,7 +101,7 @@ async def _filas(db: AsyncSession, avisos: list[SupplyNotice], actor: User) -> l
             "product_id": n.product_id, "product_name": p.name if p else None, "unit": p.unit if p else None,
             "useful_stock": float(s.useful) if s is not None and s.useful is not None else (0.0 if p else None),
             "section_id": n.section_id, "section": secciones.get(n.section_id),
-            "purchase_order_id": n.purchase_order_id, "order_number": pedidos.get(n.purchase_order_id),
+            "purchase_order_id": n.purchase_order_id, "order_number": pedidos[n.purchase_order_id].order_number if n.purchase_order_id in pedidos else None, "order_status": pedidos[n.purchase_order_id].status if n.purchase_order_id in pedidos else None, "order_note": (pedidos[n.purchase_order_id].cancel_reason or pedidos[n.purchase_order_id].rejection_reason) if n.purchase_order_id in pedidos else None,
             "invoice_id": n.invoice_id, "invoice_file": f.file_name if f else None,
             "invoice_number": f.invoice_number if f else None,
             "created_by_id": str(n.created_by), "created_by": autor.full_name if autor else None,
@@ -291,6 +293,20 @@ async def crear_pedido_aprobacion(db: AsyncSession, order_id: int, order_number:
     await _crear(db, kind="pedido_aprobacion", message=msg, user_id=user_id, priority="importante",
                  purchase_order_id=order_id)
 
+
+async def cerrar_avisos_pedido(db: AsyncSession, order_id: int, motivo: str) -> None:
+    """Cierra automáticamente los avisos abiertos de tipo pedido_aprobacion cuando se cancela o rechaza el pedido."""
+    from sqlalchemy import update
+    from app.utils.dates import ahora_utc
+    await db.execute(
+        update(SupplyNotice)
+        .where(
+            SupplyNotice.purchase_order_id == order_id,
+            SupplyNotice.kind == "pedido_aprobacion",
+            SupplyNotice.status == "abierto",
+        )
+        .values(status="atendido", response=motivo, attended_at=ahora_utc())
+    )
 
 async def _abierto(db: AsyncSession, notice_id: int, actor: User) -> SupplyNotice:
     n = await db.get(SupplyNotice, notice_id)

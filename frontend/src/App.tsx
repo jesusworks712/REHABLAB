@@ -63,6 +63,7 @@ import UsersPage from '@/pages/UsersPage';
 import SectionOrdersPage from '@/pages/SectionOrdersPage';
 import SectionOrderDetailPage from '@/pages/SectionOrderDetailPage';
 import VigilancePage from '@/pages/VigilancePage';
+import SoportePage from '@/pages/SoportePage';
 import { PageSkeleton } from '@/components/ui/Skeleton';
 
 // El mapa trae React Flow y dagre: se carga solo al abrir la página
@@ -172,6 +173,7 @@ export default function App() {
           <Route path="pedidos/seccion" element={only(p.viewSectionOrders, <SectionOrdersPage />)} />
           <Route path="pedidos/seccion/:id" element={only(p.viewSectionOrders, <SectionOrderDetailPage />)} />
           <Route path="reactivovigilancia" element={only(p.viewVigilance, <VigilancePage />)} />
+          <Route path="soporte" element={<SoportePage />} />
           <Route path="*" element={<NotFound />} />
         </Route>
       </Route>

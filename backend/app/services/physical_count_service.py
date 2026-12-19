@@ -1,4 +1,4 @@
-"""Conteo físico mensual de la bodega y las neveras (migración 012).
+﻿"""Conteo físico mensual de la bodega y las neveras (migración 012).
 
 Pilar: el conteo es mensual, el último día del mes. Flujo:
 1. Se abre un conteo para una bodega o nevera: el sistema toma la foto de los lotes con
@@ -27,7 +27,7 @@ from app.models.lot import Lot
 from app.models.product import MeasurementUnit, Product, Warehouse
 from app.models.user import User
 from app.schemas.inventory import MovementCreate
-from app.services import inventory_service, kardex_service
+from app.services import inventory_service, kardex_service, kardex_draft_service
 from app.services.audit_service import nombre_usuario, registrar_auditoria
 from app.services.exceptions import BusinessRuleError, ConflictError, NotFoundError
 from app.services.lot_service import con_existencias
@@ -104,7 +104,7 @@ async def obtener(db: AsyncSession, count_id: int) -> dict:
     c = await _obtener(db, count_id)
     filas = (await db.execute(
         select(PhysicalCountItem.id, Product.id, Product.internal_code, Product.name, MeasurementUnit.abbreviation,
-               Lot.lot_number, Lot.expiry_date, Lot.status)
+               Lot.lot_number, Lot.expiry_date, Lot.status, Product.product_type, Product.generic_name)
         .join(Product, Product.id == PhysicalCountItem.product_id)
         .outerjoin(MeasurementUnit, MeasurementUnit.id == Product.unit_id)
         .outerjoin(Lot, Lot.id == PhysicalCountItem.lot_id)
@@ -114,10 +114,11 @@ async def obtener(db: AsyncSession, count_id: int) -> dict:
     usuarios = await _nombres(db, [c.performed_by, c.closed_by, c.holder_user_id, *[i.adjusted_by for i in c.items]])
     items = []
     for i in c.items:
-        _, pid, code, nombre, unidad, lote, venc, estado_lote = info[i.id]
+        _, pid, code, nombre, unidad, lote, venc, estado_lote, product_type, generic_name = info[i.id]
         dif = _dif(i)
         items.append({
             "id": i.id, "product_id": pid, "product_code": code, "product_name": nombre, "unit": unidad,
+            "product_type": product_type, "product_generic_name": generic_name,
             "lot_id": i.lot_id, "lot_number": lote, "expiry_date": venc, "lot_status": estado_lote,
             "system_quantity": float(i.system_quantity),
             "counted_quantity": None if i.counted_quantity is None else float(i.counted_quantity),
@@ -317,7 +318,13 @@ async def finalizar(db: AsyncSession, count_id: int, user_id: uuid.UUID) -> dict
                      f"{r['with_difference']} con diferencia (faltante {_cop(r['value_missing'])}, "
                      f"sobrante {_cop(r['value_surplus'])})."),
     )
-    return await obtener(db, count_id)
+    result = await obtener(db, count_id)
+    # Solo para conteos de bodega/nevera: sincroniza saldos en el Kardex de Bodega
+    if conteo.warehouse_id is not None:
+        period = conteo.performed_date.strftime("%Y-%m")
+        await kardex_draft_service.sincronizar_desde_conteo(db, period, result["items"], user_id, count_name=conteo.name)
+        await db.flush()
+    return result
 
 
 async def aplicar_ajuste(db: AsyncSession, item_id: int, motivo: str, user_id: uuid.UUID) -> dict:
@@ -374,3 +381,4 @@ async def _ajustar_kardex(db: AsyncSession, conteo: PhysicalCount, item: Physica
                      f"{'+' if dif > 0 else '−'}{_q(abs(dif))} ({motivo.strip()})."),
     )
     return await obtener(db, conteo.id)
+

@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { AlertOctagon, AlertTriangle, Boxes, XCircle, Zap } from 'lucide-react';
+import { AlertOctagon, AlertTriangle, Boxes, Plus, XCircle, Zap } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
+import NewLotModal from '@/components/inventory/NewLotModal';
 import LotQuickEditModal from '@/components/lots/LotQuickEditModal';
 import { ExpiryBadge, LotStatusBadge } from '@/components/ui/Badge';
 import DataTable from '@/components/ui/DataTable';
@@ -33,8 +34,10 @@ export default function LotListPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const canQuickEdit = permissions.quickEditProducts(user?.role);
+  const canAddLot = permissions.registerLots(user?.role);
   const [filter, setFilter] = useState<Filter>('');
   const [editLot, setEditLot] = useState<Lot | null>(null);
+  const [showNewLot, setShowNewLot] = useState(false);
   // Búsqueda que llega desde la barra superior (?q=)
   const [params] = useSearchParams();
   const initialQuery = params.get('q') ?? '';
@@ -110,7 +113,17 @@ export default function LotListPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Lotes" description="Existencias por lote en orden FEFO (primero vence, primero sale). El valor es cantidad × costo unitario." />
+      <PageHeader
+        title="Lotes"
+        description="Existencias por lote en orden FEFO (primero vence, primero sale). El valor es cantidad × costo unitario."
+        actions={
+          canAddLot && (
+            <button type="button" className="btn-primary" onClick={() => setShowNewLot(true)}>
+              <Plus className="h-4 w-4" aria-hidden /> Nuevo lote
+            </button>
+          )
+        }
+      />
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <KPICard label="Valor en inventario" value={formatCOP(totals.total)} icon={Boxes} loading={lots.isLoading} />
@@ -147,6 +160,7 @@ export default function LotListPage() {
       </div>
 
       <LotQuickEditModal lot={editLot} onClose={() => setEditLot(null)} />
+      <NewLotModal open={showNewLot} onClose={() => setShowNewLot(false)} />
     </div>
   );
 }

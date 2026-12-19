@@ -99,8 +99,9 @@ async def obtener_pedido(db: AsyncSession, order_id: int) -> OrderDetail:
     items = [
         OrderItemRead(
             id=i.id, product_id=i.product_id, product_name=name, internal_code=code, skylab_code=sky, unit=unit,
-            presentation=pres, quantity=float(i.quantity), unit_price=float(i.unit_price),
-            total_price=float(i.total_price), quantity_received=float(i.quantity_received),
+            presentation=i.presentation, item_tax_rate=float(i.item_tax_rate or 0), quantity=float(i.quantity),
+            unit_price=float(i.unit_price), total_price=float(i.total_price),
+            quantity_received=float(i.quantity_received),
             pending=max(0.0, float(i.quantity) - float(i.quantity_received)), notes=i.notes,
             in_supplier_catalog=i.product_id in catalogo,
         )
@@ -221,7 +222,11 @@ async def _siguiente_numero(db: AsyncSession) -> str:
 def _recalcular(order: PurchaseOrder, items: list[PurchaseOrderItem]) -> None:
     subtotal = round(sum(float(i.total_price) for i in items), 2)
     order.subtotal = subtotal
-    order.tax = round(subtotal * float(order.tax_rate) / 100, 2)
+    # Si los ítems tienen IVA propio, sumamos el IVA por línea; si no, usamos el del pedido
+    if any(i.item_tax_rate is not None for i in items):
+        order.tax = round(sum(float(i.total_price) * float(i.item_tax_rate or 0) / 100 for i in items), 2)
+    else:
+        order.tax = round(subtotal * float(order.tax_rate) / 100, 2)
     order.total = round(subtotal + float(order.tax), 2)
 
 
@@ -252,7 +257,8 @@ def _items(data: OrderWrite) -> list[PurchaseOrderItem]:
     return [
         PurchaseOrderItem(
             product_id=i.product_id, quantity=i.quantity, unit_price=round(i.unit_price, 2),
-            total_price=round(i.quantity * i.unit_price, 2), quantity_received=0, notes=i.notes,
+            total_price=round(i.quantity * i.unit_price, 2), quantity_received=0,
+            presentation=i.presentation, item_tax_rate=i.item_tax_rate, notes=i.notes,
         )
         for i in data.items
     ]
@@ -395,6 +401,10 @@ async def _transicion(
         from app.services.notice_service import crear_pedido_aprobacion
         await crear_pedido_aprobacion(db, order.id, order.order_number, supplier.business_name,
                                       float(order.total), user_id)
+    elif accion in ("cancel", "reject"):
+        from app.services.notice_service import cerrar_avisos_pedido
+        motivo = "Pedido cancelado" if accion == "cancel" else "Pedido rechazado y devuelto a borrador"
+        await cerrar_avisos_pedido(db, order.id, motivo)
     return await obtener_pedido(db, order.id)
 
 
