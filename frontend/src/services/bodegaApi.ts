@@ -46,7 +46,7 @@ export const sectionEnvService = {
   sections: () => api.get<SectionArea[]>('/temperatures/sections'),
   sheet: (year: number, month: number) => api.get<SectionEnvSheet>('/temperatures/sections/sheet', { params: { year, month } }),
   today: () => api.get<SectionEnvToday>('/temperatures/sections/today'),
-  create: (data: SectionEnvInput) => api.post<SectionEnvReading>('/temperatures/sections/', data),
+  create: (data: SectionEnvInput) => api.post<SectionEnvReading>('/temperatures/sections', data),
   correct: (id: number, data: { temperature: number | null; humidity: number | null; action_taken: string | null; reason: string }) =>
     api.put<SectionEnvReading>(`/temperatures/sections/${id}`, data),
 };

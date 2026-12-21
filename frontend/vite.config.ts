@@ -16,6 +16,8 @@ export default defineConfig({
         // REHABLAB_API_TARGET permite apuntar a otra API (pruebas en puertos alternos)
         target: process.env.REHABLAB_API_TARGET ?? 'http://localhost:8000',
         changeOrigin: true,
+        // Que el proxy siga los 307/308 de FastAPI internamente, sin exponerlos al navegador
+        followRedirects: true,
       },
     },
   },

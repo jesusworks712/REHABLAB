@@ -363,8 +363,8 @@ export default function TemperaturasPage() {
   const sheetNeveras = useQuery({ queryKey: ['temperatures', 'sheet', month], queryFn: async () => (await temperatureService.sheet(year, m)).data });
   const todayNeveras = useQuery({ queryKey: ['temperatures', 'today'], queryFn: async () => (await temperatureService.today()).data, enabled: registra, refetchInterval: 300_000 });
 
-  // Datos secciones
-  const sections = useQuery({ queryKey: ['section-env', 'sections'], queryFn: async () => (await sectionEnvService.sections()).data });
+  // Datos secciones (solo cuando la pestaña está activa)
+  const sections = useQuery({ queryKey: ['section-env', 'sections'], queryFn: async () => (await sectionEnvService.sections()).data, enabled: tab === 'secciones' });
   const sheetSecciones = useQuery({ queryKey: ['section-env', 'sheet', month], queryFn: async () => (await sectionEnvService.sheet(year, m)).data, enabled: tab === 'secciones' });
   const todaySecciones = useQuery({ queryKey: ['section-env', 'today'], queryFn: async () => (await sectionEnvService.today()).data, enabled: registra && tab === 'secciones', refetchInterval: 300_000 });
 
@@ -481,6 +481,12 @@ export default function TemperaturasPage() {
       {/* ---- SECCIONES ---- */}
       {tab === 'secciones' && (
         <>
+          {sections.isError && (
+            <p className="flex items-start gap-2 rounded-lg bg-danger-50 px-4 py-3 text-sm text-danger-700">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+              No se pudo cargar la lista de secciones. Verifica que el servidor esté en línea y recarga la página.
+            </p>
+          )}
           {sections.isSuccess && sections.data.length === 0 ? (
             <p className="rounded-lg bg-warning-50 px-4 py-3 text-sm text-warning-700">
               No hay secciones con control de ambiente. En <strong>Configuración → Secciones</strong> activa «Control de temperatura/humedad» y configura el rango.
