@@ -52,7 +52,7 @@ ROLES_HISTORIAL_EXAMENES = ("admin", "coordinador", "gerencia", "auditor", "auxi
 ROLES_GESTION_ALERTAS = ("admin", "coordinador", "compras", "auxiliar")
 # Proveedores
 ROLES_VER_PROVEEDORES = ("admin", "coordinador", "compras", "gerencia", "auditor", "estadistica", "auxiliar")
-ROLES_EDITAR_PROVEEDORES = ("admin", "coordinador", "compras")
+ROLES_EDITAR_PROVEEDORES = ("admin", "coordinador", "compras", "auxiliar")
 ROLES_REGISTRAR_INCIDENTES = ("admin", "coordinador", "compras", "auxiliar")
 ROLES_RESOLVER_INCIDENTES = ("admin", "coordinador", "compras")
 # Pedidos de compra. Recibir crea lotes y entradas: lo hace quien registra movimientos (auxiliar)

@@ -76,7 +76,7 @@ export const permissions = {
   reopenPeriod: can('admin'),
   // Proveedores
   viewSuppliers: can('admin', 'coordinador', 'compras', 'gerencia', 'auditor', 'estadistica', 'auxiliar'),
-  editSuppliers: can('admin', 'coordinador', 'compras'),
+  editSuppliers: can('admin', 'coordinador', 'compras', 'auxiliar'),
   reportIncidents: can('admin', 'coordinador', 'compras', 'auxiliar'),
   resolveIncidents: can('admin', 'coordinador', 'compras'),
   // Pedidos
