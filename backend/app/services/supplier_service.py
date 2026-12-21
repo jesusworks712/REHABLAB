@@ -305,6 +305,21 @@ async def crear_proveedor(db: AsyncSession, data: SupplierWrite, user_id: uuid.U
     return await obtener_proveedor(db, supplier.id)
 
 
+async def desactivar_proveedor(db: AsyncSession, supplier_id: int, user_id: uuid.UUID) -> None:
+    """Borrado lógico: pone is_active=False. No elimina datos históricos."""
+    supplier = await _get(db, supplier_id)
+    if not supplier.is_active:
+        return
+    supplier.is_active = False
+    await db.flush()
+    actor = await nombre_usuario(db, user_id)
+    await registrar_auditoria(
+        db, user_id=user_id, action="deactivate", entity_type="supplier", entity_id=supplier_id,
+        old_values={"is_active": True}, new_values={"is_active": False},
+        description=f"{actor} desactivó el proveedor {supplier.business_name} ({supplier.code}).",
+    )
+
+
 async def actualizar_proveedor(db: AsyncSession, supplier_id: int, data: SupplierWrite, user_id: uuid.UUID) -> SupplierDetail:
     supplier = await _get(db, supplier_id)
     await _validar_unicos(db, data, supplier_id)

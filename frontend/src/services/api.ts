@@ -271,6 +271,7 @@ export const supplierService = {
   get: (id: number) => api.get<SupplierDetail>(`/suppliers/${id}`),
   create: (data: SupplierInput) => api.post<SupplierDetail>('/suppliers/', data),
   update: (id: number, data: SupplierInput) => api.put<SupplierDetail>(`/suppliers/${id}`, data),
+  deactivate: (id: number) => api.delete(`/suppliers/${id}`),
   addProduct: (id: number, data: SupplierProductInput) => api.post<SupplierProduct>(`/suppliers/${id}/products`, data),
   removeProduct: (id: number, productId: number) => api.delete(`/suppliers/${id}/products/${productId}`),
   reportIncident: (id: number, data: IncidentInput) => api.post<SupplierIncident>(`/suppliers/${id}/incidents`, data),

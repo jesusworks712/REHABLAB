@@ -62,6 +62,13 @@ async def update_supplier(supplier_id: int, data: SupplierWrite, db: AsyncSessio
     return await supplier_service.actualizar_proveedor(db, supplier_id, data, user.id)
 
 
+@router.delete("/{supplier_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_supplier(supplier_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(editor)):
+    """Desactiva el proveedor (borrado lógico). No elimina historial de pedidos ni incidentes."""
+    await supplier_service.desactivar_proveedor(db, supplier_id, user.id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
 @router.post("/{supplier_id}/products", response_model=SupplierProductRead, status_code=status.HTTP_201_CREATED)
 async def add_product(
     supplier_id: int, data: SupplierProductWrite, db: AsyncSession = Depends(get_db), user: User = Depends(editor)

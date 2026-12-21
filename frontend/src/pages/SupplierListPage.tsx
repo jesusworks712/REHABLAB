@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { AlertTriangle, Building2, Loader2, Plus, X } from 'lucide-react';
+import { AlertTriangle, Building2, Loader2, MoreVertical, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
 
 import DataTable from '@/components/ui/DataTable';
 import type { Column } from '@/components/ui/DataTable';
+import ConfirmModal from '@/components/ui/ConfirmModal';
 import FormField from '@/components/ui/FormField';
 import PageHeader from '@/components/ui/PageHeader';
 import SearchInput from '@/components/ui/SearchInput';
@@ -16,6 +18,7 @@ import { getErrorMessage } from '@/lib/errors';
 import { emptyToNull } from '@/lib/forms';
 import { permissions } from '@/lib/permissions';
 import { RatingBadge } from '@/lib/purchasing';
+import { supplierService } from '@/services/api';
 import type { SupplierListItem } from '@/types';
 
 // ---------------------------------------------------------------------------
@@ -210,11 +213,25 @@ function NewSupplierModal({ onClose, onCreated }: { onClose: () => void; onCreat
 export default function SupplierListPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const qc = useQueryClient();
   const [params, setParams] = useSearchParams();
   const [showModal, setShowModal] = useState(false);
+  const [toDelete, setToDelete] = useState<SupplierListItem | null>(null);
   const search = params.get('q') ?? '';
   const activeParam = params.get('estado') ?? 'activos';
   const page = Number(params.get('pagina') ?? '1') || 1;
+
+  const canEdit = permissions.editSuppliers(user?.role);
+
+  const deactivate = useMutation({
+    mutationFn: (id: number) => supplierService.deactivate(id),
+    onSuccess: () => {
+      toast.success('Proveedor desactivado');
+      setToDelete(null);
+      qc.invalidateQueries({ queryKey: ['suppliers'] });
+    },
+    onError: (e) => toast.error(getErrorMessage(e)),
+  });
 
   const update = (changes: Record<string, string | null>) => {
     const next = new URLSearchParams(params);
@@ -297,6 +314,39 @@ export default function SupplierListPage() {
         </div>
       ),
     },
+    ...(canEdit ? [{
+      key: 'actions' as const,
+      header: '',
+      align: 'right' as const,
+      render: (s: SupplierListItem) => (
+        <div className="relative flex justify-end" onClick={(e) => e.stopPropagation()}>
+          <details className="group">
+            <summary className="btn-ghost cursor-pointer list-none rounded p-1.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500"
+              aria-label={`Acciones para ${s.business_name}`}>
+              <MoreVertical className="h-4 w-4 text-slate-500" aria-hidden />
+            </summary>
+            <div className="absolute right-0 z-10 mt-1 w-40 rounded-lg border border-slate-200 bg-white py-1 shadow-lg">
+              <button
+                type="button"
+                className="flex w-full items-center gap-2 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50"
+                onClick={() => navigate(`/suppliers/${s.id}`)}
+              >
+                <Pencil className="h-4 w-4" aria-hidden /> Editar
+              </button>
+              {s.is_active && (
+                <button
+                  type="button"
+                  className="flex w-full items-center gap-2 px-3 py-2 text-sm text-danger-700 hover:bg-danger-50"
+                  onClick={() => setToDelete(s)}
+                >
+                  <Trash2 className="h-4 w-4" aria-hidden /> Desactivar
+                </button>
+              )}
+            </div>
+          </details>
+        </div>
+      ),
+    }] : []),
   ];
 
   return (
@@ -305,7 +355,7 @@ export default function SupplierListPage() {
         title="Proveedores"
         description="Con quién se compra cada insumo, a qué precio y cómo ha cumplido"
         actions={
-          permissions.editSuppliers(user?.role) && (
+          canEdit && (
             <button onClick={() => setShowModal(true)} className="btn-primary flex items-center gap-2">
               <Plus className="h-4 w-4" aria-hidden /> Nuevo proveedor
             </button>
@@ -362,6 +412,16 @@ export default function SupplierListPage() {
           }}
         />
       )}
+
+      <ConfirmModal
+        open={!!toDelete}
+        onClose={() => setToDelete(null)}
+        onConfirm={() => toDelete && deactivate.mutate(toDelete.id)}
+        title={`¿Desactivar "${toDelete?.business_name}"?`}
+        message="El proveedor quedará inactivo y no aparecerá en los listados por defecto. No se elimina el historial de pedidos ni incidentes."
+        confirmLabel="Sí, desactivar"
+        busy={deactivate.isPending}
+      />
     </>
   );
 }
