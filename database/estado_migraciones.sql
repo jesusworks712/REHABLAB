@@ -37,7 +37,24 @@ WITH marcas(n, archivo, aplicada) AS (VALUES
   ('017', '017_warehouse_kardex_draft.sql', to_regclass('warehouse_kardex_drafts') IS NOT NULL),
   ('018', '018_movimientos_detallados.sql',
      EXISTS (SELECT 1 FROM information_schema.view_column_usage WHERE view_schema = current_schema() AND view_name = 'vw_kardex' AND column_name = 'business_name')),
-  ('019', '019_incident_evidence.sql', to_regclass('incident_evidence') IS NOT NULL)
+  ('019', '019_incident_evidence.sql', to_regclass('incident_evidence') IS NOT NULL),
+  ('020', '020_purchase_order_item_presentation.sql',
+     EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'purchase_order_items' AND column_name = 'presentation')),
+  ('021', '021_purchase_order_item_tax_rate.sql',
+     EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'purchase_order_items' AND column_name = 'item_tax_rate')),
+  ('022', '022_supply_notice_pedido_aprobacion.sql',
+     EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = to_regclass('supply_notices') AND pg_get_constraintdef(oid) LIKE '%pedido_aprobacion%')),
+  ('023', '023_support_tickets.sql', to_regclass('support_tickets') IS NOT NULL),
+  ('024', '024_support_messages.sql', to_regclass('support_messages') IS NOT NULL),
+  ('025', '025_section_environment_logs.sql', to_regclass('section_environment_logs') IS NOT NULL),
+  ('026', '026_section_environment_config.sql',
+     EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'lab_sections' AND column_name = 'tracks_environment')),
+  ('027', '027_kardex_draft_count_sync.sql',
+     EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'warehouse_kardex_drafts' AND column_name = 'synced_count_at')),
+  ('028', '028_visor_bodega_role.sql',
+     EXISTS (SELECT 1 FROM pg_enum WHERE enumtypid = 'user_role'::regtype AND enumlabel = 'visor_bodega')),
+  ('029', '029_support_priority.sql',
+     EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'support_tickets' AND column_name = 'priority'))
 )
 SELECT n AS "N.º", archivo AS "Migración", CASE WHEN aplicada THEN 'aplicada' ELSE 'FALTA' END AS "Estado"
 FROM marcas ORDER BY n;
