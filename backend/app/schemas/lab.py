@@ -123,6 +123,8 @@ class SectionWrite(BaseModel):
     env_temp_max: float | None = Field(default=None, ge=-90, le=60)
     env_humidity_min: float | None = Field(default=None, ge=0, le=100)
     env_humidity_max: float | None = Field(default=None, ge=0, le=100)
+    # Modo de inventario — migración 030
+    inventory_mode: str = Field(default="examenes", pattern="^(examenes|solicitudes)$")
 
     _c = field_validator("name", "code", "description")(_limpio)
 

@@ -54,7 +54,9 @@ WITH marcas(n, archivo, aplicada) AS (VALUES
   ('028', '028_visor_bodega_role.sql',
      EXISTS (SELECT 1 FROM pg_enum WHERE enumtypid = 'user_role'::regtype AND enumlabel = 'visor_bodega')),
   ('029', '029_support_priority.sql',
-     EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'support_tickets' AND column_name = 'priority'))
+     EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'support_tickets' AND column_name = 'priority')),
+  ('030', '030_section_inventory_mode.sql',
+     EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'lab_sections' AND column_name = 'inventory_mode'))
 )
 SELECT n AS "N.º", archivo AS "Migración", CASE WHEN aplicada THEN 'aplicada' ELSE 'FALTA' END AS "Estado"
 FROM marcas ORDER BY n;

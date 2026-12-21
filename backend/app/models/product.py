@@ -29,6 +29,8 @@ class LabSection(Base):
     env_temp_max: Mapped[float | None] = mapped_column(Numeric(5, 2))
     env_humidity_min: Mapped[float | None] = mapped_column(Numeric(5, 2))
     env_humidity_max: Mapped[float | None] = mapped_column(Numeric(5, 2))
+    # 'examenes' = FEFO al registrar (estándar); 'solicitudes' = solo vía solicitudes a bodega
+    inventory_mode: Mapped[str] = mapped_column(String(20), default="examenes")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(default=ahora_utc)
 

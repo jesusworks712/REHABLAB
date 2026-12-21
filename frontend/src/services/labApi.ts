@@ -45,6 +45,7 @@ import type {
   Transfer,
   TransferInput,
   TransferStatus,
+  CrossFlowReport,
 } from '@/types';
 
 /** La instancia manda JSON por defecto; axios convertiría el FormData a JSON si no se cambia. */
@@ -165,4 +166,8 @@ export const labReportService = {
   valuationExcel: () => downloadFile('/reports/stock-valuation', { format: 'xlsx' }, 'valorizacion_proveedor.xlsx'),
   auditTrail: (params: { start_date?: string; end_date?: string; q?: string }) =>
     downloadFile('/reports/audit-trail', params, 'auditoria.xlsx'),
+  crossFlow: (year: number, month: number, section_id?: number) =>
+    api.get<CrossFlowReport>(`/reports/cross-flow/${year}/${month}`, { params: { section_id } }),
+  crossFlowExcel: (year: number, month: number, section_id?: number) =>
+    downloadFile(`/reports/cross-flow/${year}/${month}`, { section_id, format: 'xlsx' }, `flujo_cruzado_${year}_${String(month).padStart(2,'0')}.xlsx`),
 };

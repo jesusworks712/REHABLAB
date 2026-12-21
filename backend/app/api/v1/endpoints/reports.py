@@ -283,3 +283,25 @@ async def audit_trail(
     """Log de auditoría con búsqueda de texto completo en español (Excel)."""
     report = await report_service.reporte_auditoria(db, user.role, start_date, end_date, None, None, q=q)
     return await descargar(db, report, user)
+
+
+@router.get("/cross-flow/{year}/{month}")
+async def cross_flow(
+    year: int, month: int,
+    section_id: int | None = None,
+    format: Literal["json", "xlsx"] = "json",
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(require_roles(*ROLES_REPORTES)),
+):
+    """Conciliación cruzada: exámenes registrados vs. reactivos entregados por bodega.
+
+    Muestra, por sección y producto, cuánto se consumió según los exámenes (receta × cantidad)
+    y cuánto entregó Jair vía solicitudes de reactivos en el mismo mes.
+    La diferencia positiva indica que el inventario "extra" viene de las solicitudes;
+    negativa sugiere que los exámenes consumieron más de lo que Jair entregó.
+    """
+    data = await lab_report_service.reporte_flujo_cruzado(db, year, month, section_id)
+    if format == "json":
+        return data
+    report = await lab_report_service.reporte_flujo_cruzado_excel(db, year, month, section_id)
+    return await descargar(db, report, user)

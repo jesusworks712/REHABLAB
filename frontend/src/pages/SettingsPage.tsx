@@ -124,6 +124,7 @@ function SectionsTab() {
   const [responsible, setResponsible] = useState('');
   const [active, setActive] = useState(true);
   const [processed, setProcessed] = useState(true);
+  const [inventoryMode, setInventoryMode] = useState<'examenes' | 'solicitudes'>('examenes');
   const [tracksEnv, setTracksEnv] = useState(false);
   const [tMin, setTMin] = useState('');
   const [tMax, setTMax] = useState('');
@@ -139,6 +140,7 @@ function SectionsTab() {
     setResponsible(s?.responsible_user_id ?? '');
     setActive(s?.is_active ?? true);
     setProcessed(s?.processed_in_lab ?? true);
+    setInventoryMode(s?.inventory_mode ?? 'examenes');
     setTracksEnv(s?.tracks_environment ?? false);
     setTMin(s?.env_temp_min != null ? String(s.env_temp_min) : '');
     setTMax(s?.env_temp_max != null ? String(s.env_temp_max) : '');
@@ -158,6 +160,7 @@ function SectionsTab() {
           responsible_user_id: responsible || null,
           is_active: active,
           processed_in_lab: processed,
+          inventory_mode: inventoryMode,
           tracks_environment: tracksEnv,
           env_temp_min: tMin.trim() ? parseFloat(tMin.replace(',', '.')) : null,
           env_temp_max: tMax.trim() ? parseFloat(tMax.replace(',', '.')) : null,
@@ -188,6 +191,13 @@ function SectionsTab() {
           {(s.env_humidity_min != null || s.env_humidity_max != null) ? ` / ${s.env_humidity_min ?? '?'}–${s.env_humidity_max ?? '?'} %` : ''}
         </span>
       ) : <span className="text-xs text-muted">—</span>,
+    },
+    {
+      key: 'inv_mode',
+      header: 'Inventario',
+      render: (s) => s.inventory_mode === 'solicitudes'
+        ? <span className="inline-flex items-center rounded px-1.5 py-0.5 text-xs font-medium bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-200">Solicitudes</span>
+        : <span className="text-xs text-muted">Exámenes</span>,
     },
     {
       key: 'active',
@@ -268,6 +278,30 @@ function SectionsTab() {
               </span>
             </span>
           </label>
+          <fieldset className="rounded-lg border border-slate-200 p-3 space-y-2">
+            <legend className="text-xs font-semibold text-slate-600 px-1">Modo de inventario</legend>
+            <label className="flex items-start gap-2 cursor-pointer text-sm text-slate-700">
+              <input type="radio" name="inventory_mode" value="examenes" checked={inventoryMode === 'examenes'}
+                onChange={() => setInventoryMode('examenes')} className="mt-0.5" />
+              <span>
+                Descuento por exámenes (FEFO)
+                <span className="block text-xs text-slate-500">
+                  El sistema descuenta el stock al registrar cada examen. Modo estándar.
+                </span>
+              </span>
+            </label>
+            <label className="flex items-start gap-2 cursor-pointer text-sm text-slate-700">
+              <input type="radio" name="inventory_mode" value="solicitudes" checked={inventoryMode === 'solicitudes'}
+                onChange={() => setInventoryMode('solicitudes')} className="mt-0.5" />
+              <span>
+                Descuento por solicitudes a bodega
+                <span className="block text-xs text-slate-500">
+                  Jair entrega los reactivos vía solicitudes y ese movimiento descuenta el stock.
+                  El registro de exámenes guarda el costo estimado pero no toca el inventario.
+                </span>
+              </span>
+            </label>
+          </fieldset>
           <label className="flex items-start gap-2 text-sm text-slate-700">
             <input type="checkbox" className="mt-0.5" checked={tracksEnv} onChange={(e) => setTracksEnv(e.target.checked)} />
             <span>

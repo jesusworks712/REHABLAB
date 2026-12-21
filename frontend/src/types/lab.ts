@@ -421,6 +421,8 @@ export interface SectionConfig {
   env_temp_max: number | null;
   env_humidity_min: number | null;
   env_humidity_max: number | null;
+  /** Migración 030: modo de inventario */
+  inventory_mode: 'examenes' | 'solicitudes';
 }
 
 export interface Parameter {
@@ -510,6 +512,26 @@ export interface StockValuation {
   rows: { supplier_id: number | null; supplier: string; products: number; lots: number; value: number; value_at_risk: number; share_pct: number }[];
   total_value: number;
   cutoff: string;
+}
+
+export interface CrossFlowRow {
+  section_id: number | null;
+  section: string;
+  product_id: number;
+  product: string;
+  consumo_examenes: number;
+  entregado_bodega: number;
+  diferencia: number;
+}
+
+export interface CrossFlowReport {
+  year: number;
+  month: number;
+  section_id: number | null;
+  rows: CrossFlowRow[];
+  total_consumo_examenes: number;
+  total_entregado_bodega: number;
+  total_diferencia: number;
 }
 
 // --- Conteo físico mensual (migración 012) ---

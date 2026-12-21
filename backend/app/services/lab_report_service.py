@@ -13,9 +13,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.contract import Contract, ContractProcedureRate
 from app.models.inventory import InventoryMovement
-from app.models.lab import IncidentType
+from app.models.lab import IncidentType, ReagentRequest, ReagentRequestDelivery, ReagentRequestItem
 from app.models.lot import Lot
-from app.models.procedure import Procedure
+from app.models.procedure import Procedure, ProcedureConsumptionDetail, ProcedureLog
 from app.models.product import LabSection, MeasurementUnit, Product
 from app.models.purchase import PurchaseOrder, PurchaseOrderItem
 from app.models.supplier import Supplier, SupplierIncident
@@ -433,3 +433,116 @@ def validar_periodo(year: int, month: int) -> None:
     if (year, month) > (hoy_bogota().year, hoy_bogota().month):
         raise BusinessRuleError("El período no puede ser futuro")
     calendar.monthrange(year, month)
+
+
+# ---------------------------------------------------------------- Flujo cruzado
+
+async def reporte_flujo_cruzado(db: AsyncSession, year: int, month: int, section_id: int | None = None) -> dict:
+    """Conciliación cruzada: exámenes registrados vs. reactivos entregados por bodega.
+
+    Por sección y producto, compara:
+    - consumo_examenes: cantidad descontada por FEFO al registrar exámenes
+    - entregado_bodega: cantidad entregada por Jair vía solicitudes
+    - diferencia: entregado_bodega − consumo_examenes (positivo = sobrante, negativo = falta)
+    """
+    validar_periodo(year, month)
+    inicio = date(year, month, 1)
+    _, ultimo_dia = calendar.monthrange(year, month)
+    fin = date(year, month, ultimo_dia)
+
+    # Consumo real de exámenes (procedure_consumption_detail) en el período
+    q_examenes = (
+        select(
+            Product.id.label("product_id"),
+            Product.name.label("product_name"),
+            LabSection.id.label("section_id"),
+            LabSection.name.label("section_name"),
+            func.sum(ProcedureConsumptionDetail.quantity_consumed).label("consumo_examenes"),
+        )
+        .select_from(ProcedureConsumptionDetail)
+        .join(ProcedureLog, ProcedureLog.id == ProcedureConsumptionDetail.procedure_log_id)
+        .join(Product, Product.id == ProcedureConsumptionDetail.product_id)
+        .outerjoin(LabSection, LabSection.id == ProcedureLog.section_id)
+        .where(
+            func.date(ProcedureLog.performed_at) >= inicio,
+            func.date(ProcedureLog.performed_at) <= fin,
+        )
+    )
+    if section_id:
+        q_examenes = q_examenes.where(ProcedureLog.section_id == section_id)
+    q_examenes = q_examenes.group_by(Product.id, Product.name, LabSection.id, LabSection.name)
+
+    # Entregas de bodega (reagent_request_deliveries) en el período
+    q_entregas = (
+        select(
+            Product.id.label("product_id"),
+            Product.name.label("product_name"),
+            LabSection.id.label("section_id"),
+            LabSection.name.label("section_name"),
+            func.sum(ReagentRequestDelivery.quantity).label("entregado_bodega"),
+        )
+        .select_from(ReagentRequestDelivery)
+        .join(ReagentRequestItem, ReagentRequestItem.id == ReagentRequestDelivery.item_id)
+        .join(ReagentRequest, ReagentRequest.id == ReagentRequestItem.request_id)
+        .join(Product, Product.id == ReagentRequestItem.product_id)
+        .outerjoin(LabSection, LabSection.id == ReagentRequest.section_id)
+        .where(
+            ReagentRequest.status == "entregada",
+            func.date(ReagentRequest.resolved_at) >= inicio,
+            func.date(ReagentRequest.resolved_at) <= fin,
+        )
+    )
+    if section_id:
+        q_entregas = q_entregas.where(ReagentRequest.section_id == section_id)
+    q_entregas = q_entregas.group_by(Product.id, Product.name, LabSection.id, LabSection.name)
+
+    rows_examenes = {(r.product_id, r.section_id): r for r in (await db.execute(q_examenes)).all()}
+    rows_entregas = {(r.product_id, r.section_id): r for r in (await db.execute(q_entregas)).all()}
+
+    # Unir los dos conjuntos
+    all_keys = set(rows_examenes) | set(rows_entregas)
+    filas = []
+    for pid, sid in sorted(all_keys, key=lambda k: (k[1] or 0, k[0])):
+        ex = rows_examenes.get((pid, sid))
+        en = rows_entregas.get((pid, sid))
+        consumo = float(ex.consumo_examenes) if ex else 0.0
+        entregado = float(en.entregado_bodega) if en else 0.0
+        filas.append({
+            "section_id": sid,
+            "section": (ex or en).section_name if sid else "Sin sección",
+            "product_id": pid,
+            "product": (ex or en).product_name,
+            "consumo_examenes": round(consumo, 4),
+            "entregado_bodega": round(entregado, 4),
+            "diferencia": round(entregado - consumo, 4),
+        })
+
+    return {
+        "year": year,
+        "month": month,
+        "section_id": section_id,
+        "rows": filas,
+        "total_consumo_examenes": round(sum(f["consumo_examenes"] for f in filas), 4),
+        "total_entregado_bodega": round(sum(f["entregado_bodega"] for f in filas), 4),
+        "total_diferencia": round(sum(f["diferencia"] for f in filas), 4),
+    }
+
+
+async def reporte_flujo_cruzado_excel(db: AsyncSession, year: int, month: int, section_id: int | None = None) -> Report:
+    d = await reporte_flujo_cruzado(db, year, month, section_id)
+    mes = date(year, month, 1).strftime("%B %Y")
+    filtros = [f"Período: {mes}"]
+    if section_id:
+        filtros.append(f"Sección ID: {section_id}")
+    return Report(
+        title=f"Conciliación cruzada {mes}",
+        filename=f"flujo_cruzado_{year}_{month:02d}.xlsx",
+        filters=filtros,
+        sheets=[Sheet(name="Flujo cruzado", columns=[
+            Col("Sección", "section", width=22),
+            Col("Producto / Reactivo", "product", width=36),
+            Col("Consumo exámenes", "consumo_examenes", "qty", width=18, total=True),
+            Col("Entregado bodega", "entregado_bodega", "qty", width=18, total=True),
+            Col("Diferencia (entregado − consumo)", "diferencia", "qty", width=28, total=True),
+        ], rows=d["rows"])],
+    )

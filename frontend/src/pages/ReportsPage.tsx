@@ -179,6 +179,7 @@ export default function ReportsPage() {
   const [days, setDays] = useState('30');
   const [fpiMonth, setFpiMonth] = useState(shiftMonth(currentMonth(), -1));
   const [consMonth, setConsMonth] = useState(shiftMonth(currentMonth(), -1));
+  const [crossFlowMonth, setCrossFlowMonth] = useState(shiftMonth(currentMonth(), -1));
   const [trailQ, setTrailQ] = useState('');
   const trail = useRange();
   const viewAudit = permissions.viewAudit(user?.role);
@@ -316,6 +317,14 @@ export default function ReportsPage() {
             icon={Truck}
             onDownload={() => labReportService.valuationExcel()}
           />
+          <ReportCard
+            title="Conciliación cruzada (exámenes vs. bodega)"
+            description="Compara cuánto consumieron los exámenes (FEFO) con cuánto entregó Jair vía solicitudes en el mes. Detecta dobles descuentos."
+            icon={ArrowLeftRight}
+            onDownload={() => labReportService.crossFlowExcel(...splitMonth(crossFlowMonth))}
+          >
+            <MonthPicker value={crossFlowMonth} onChange={setCrossFlowMonth} max={currentMonth()} />
+          </ReportCard>
         </div>
         </>
       )}

@@ -571,14 +571,12 @@ async def registrar_examenes(
     previa = await vista_previa_examen(db, procedure_id, contract_id, cantidad, performed_at)
     if not previa.items:
         raise BusinessRuleError(previa.warnings[-1])
-    faltantes = [_texto_faltante(i) for i in previa.items if not i.sufficient]
-    if faltantes:
-        raise BusinessRuleError("Stock insuficiente. " + ". ".join(faltantes) + ".")
 
     procedure = await db.get(Procedure, procedure_id)
     momento = performed_at or ahora_utc()
     from app.services.period_service import verificar_periodo_abierto
     from app.utils.dates import LAB_TZ
+    from app.models.product import LabSection
     await verificar_periodo_abierto(db, momento.astimezone(LAB_TZ).date(), "registrar exámenes")
     rate = previa.agreed_rate
     labor, overhead = (await _asignado(db, [procedure_id])).get(procedure_id, (0.0, 0.0))
@@ -586,6 +584,15 @@ async def registrar_examenes(
     actor = await nombre_usuario(db, user_id)
     contrato = await db.get(Contract, contract_id) if contract_id else None
     pagador = contrato.entity_name if contrato else "paciente particular"
+
+    # Modo solicitudes: el inventario se gestiona vía bodega; no se descuenta FEFO aquí
+    seccion = await db.get(LabSection, procedure.section_id) if procedure.section_id else None
+    modo_solicitudes = seccion is not None and seccion.inventory_mode == "solicitudes"
+
+    if not modo_solicitudes:
+        faltantes = [_texto_faltante(i) for i in previa.items if not i.sufficient]
+        if faltantes:
+            raise BusinessRuleError("Stock insuficiente. " + ". ".join(faltantes) + ".")
 
     ids: list[int] = []
     for n in range(1, cantidad + 1):
@@ -604,6 +611,10 @@ async def registrar_examenes(
         directo = 0.0
         lotes_usados: dict[int, list[dict]] = defaultdict(list)
         for insumo in previa.items:
+            if modo_solicitudes:
+                # Costo estimado con costo promedio del catálogo; no se toca el inventario
+                directo += (insumo.unit_cost or 0.0) * insumo.quantity_per_test
+                continue
             consumos = await inventory_service.consumir_fefo(
                 db, insumo.product_id, insumo.quantity_per_test, user_id, procedure_log_id=log.id
             )
@@ -635,13 +646,18 @@ async def registrar_examenes(
         valores = {"procedure_id": procedure_id, "contract_id": contract_id, "total_cost": total, "lotes": dict(lotes_usados)}
         if cantidad > 1:
             valores["registro"] = f"{n} de {cantidad}"
+        if modo_solicitudes:
+            valores["inventory_mode"] = "solicitudes"
         tanda = f" ({n} de {cantidad} de la tanda)" if cantidad > 1 else ""
         n_lotes = sum(len(v) for v in lotes_usados.values())
+        if modo_solicitudes:
+            consumo_desc = f"Costo estimado (modo solicitudes): {alert_service._cop(total)}. Sin descuento de inventario."
+        else:
+            consumo_desc = (f"Costo real: {alert_service._cop(total)}. Consumo: {len(previa.items)} insumos de "
+                            f"{n_lotes} {'lote' if n_lotes == 1 else 'lotes'} (FEFO).")
         await registrar_auditoria(
             db, user_id=user_id, action="create", entity_type="procedure_log", entity_id=log.id, new_values=valores,
-            description=f"{actor} registró el examen {procedure.name} #{log.id}{tanda} para {pagador}. "
-                        f"Costo real: {alert_service._cop(total)}. Consumo: {len(previa.items)} insumos de "
-                        f"{n_lotes} {'lote' if n_lotes == 1 else 'lotes'} (FEFO).",
+            description=f"{actor} registró el examen {procedure.name} #{log.id}{tanda} para {pagador}. {consumo_desc}",
         )
         ids.append(log.id)
 
