@@ -321,7 +321,7 @@ function CeldaNevera({ r, onClick }: { r: TemperatureReading | null; onClick?: (
 
 function CeldaSeccion({ r, onClick }: { r: SectionEnvReading | null; onClick?: () => void }) {
   if (!r) return (
-    <td className="border border-slate-200 px-1 py-1 text-center text-slate-300" colSpan={2}>·</td>
+    <td className="border border-slate-200 px-1 py-1 text-center text-slate-300">·</td>
   );
   const isOut = r.out_of_range;
   const title = [
