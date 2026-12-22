@@ -60,7 +60,9 @@ WITH marcas(n, archivo, aplicada) AS (VALUES
   ('031', '031_supply_notices_factura_bacteriologo.sql',
      EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'supply_notices_kind_check' AND pg_get_constraintdef(oid) ILIKE '%factura_bacteriologo%')),
   ('032', '032_fefo_for_update.sql',
-     EXISTS (SELECT 1 FROM pg_proc WHERE proname = 'consume_product_fefo' AND prosrc ILIKE '%for update%'))
+     EXISTS (SELECT 1 FROM pg_proc WHERE proname = 'consume_product_fefo' AND prosrc ILIKE '%for update%')),
+  ('033', '033_site_orders.sql',
+     EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = 'site_orders'))
 )
 SELECT n AS "N.º", archivo AS "Migración", CASE WHEN aplicada THEN 'aplicada' ELSE 'FALTA' END AS "Estado"
 FROM marcas ORDER BY n;

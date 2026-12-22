@@ -27,7 +27,7 @@ export const ROLE_COLORS: Record<UserRole, string> = {
 /** Color de las aristas (neutro; la identidad la llevan los nodos) */
 export const EDGE_COLOR = '#64748b';
 export const EDGE_PLANNED = '#94a3b8';
-export const EDGE_HIGHLIGHT = '#338dfc';
+export const EDGE_HIGHLIGHT = '#1a73e8';
 
 export interface Size {
   width: number;

@@ -29,7 +29,7 @@ export default function QuickAccessCard({ to, title, description, icon: Icon, co
       to={to}
       className="card card-hover group flex flex-col items-start gap-3 p-5 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50"
     >
-      <div className={clsx('flex h-12 w-12 items-center justify-center rounded-xl transition-transform duration-200 group-hover:scale-105', circle[color])}>
+      <div className={clsx('flex h-12 w-12 items-center justify-center rounded-xl transition-transform duration-300 group-hover:scale-110 group-hover:rotate-3', circle[color])}>
         <Icon className="h-6 w-6" aria-hidden />
       </div>
       <div>

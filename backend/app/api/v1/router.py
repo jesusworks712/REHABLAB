@@ -11,8 +11,8 @@ from app.api.deps import sin_bacteriologo
 from app.api.v1.endpoints import (
     alerts, audit, auth, bulk_import, catalogs, contracts, costing, dashboard, enterprise, equipment, inventory,
     kardex, lots, mapa, periods, physical_counts, procedure_logs, procedures, production, products, purchase_orders,
-    invoices, notices, reagent_requests, reconciliation, reports, section_orders, suppliers, support, temperatures,
-    transfers, users, vigilance,
+    invoices, notices, reagent_requests, reconciliation, reports, section_orders, site_orders, suppliers, support,
+    temperatures, transfers, users, vigilance,
 )
 
 # El bacteriólogo solo usa /auth, /kardex, /requests (sus solicitudes a la bodega), /notices (avisos),
@@ -53,5 +53,6 @@ api_router.include_router(physical_counts.router, prefix="/physical-counts", tag
 api_router.include_router(equipment.router, prefix="/equipment", tags=["Equipos"], dependencies=_SIN_BACT)
 api_router.include_router(support.router, prefix="/support", tags=["Soporte y mejoras"])
 api_router.include_router(bulk_import.router, prefix="/bulk", tags=["Carga masiva"], dependencies=_SIN_BACT)
+api_router.include_router(site_orders.router, prefix="/site-orders", tags=["Pedidos a sedes"], dependencies=_SIN_BACT)
 api_router.include_router(users.router, prefix="/users", tags=["Usuarios"], dependencies=_SIN_BACT)
 api_router.include_router(users.settings_router, prefix="/settings", tags=["Configuración"], dependencies=_SIN_BACT)

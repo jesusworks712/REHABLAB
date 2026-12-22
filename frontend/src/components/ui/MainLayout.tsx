@@ -468,7 +468,7 @@ export default function MainLayout() {
               <Link to="/alertas" className="btn-icon relative h-10 w-10" title="Alertas" aria-label={`Alertas${activeAlerts ? `: ${activeAlerts} activas` : ''}`}>
                 <Bell className="h-5 w-5" aria-hidden />
                 {!!activeAlerts && (
-                  <span className="absolute right-1 top-1 flex h-4 min-w-[1rem] items-center justify-center rounded-full bg-danger-500 px-1 text-[10px] font-bold leading-none text-white ring-2 ring-white">
+                  <span className="absolute right-1 top-1 flex h-4 min-w-[1rem] items-center justify-center rounded-full bg-danger-500 px-1 text-[10px] font-bold leading-none text-white ring-2 ring-white badge-pulse">
                     {activeAlerts > 99 ? '99+' : activeAlerts}
                   </span>
                 )}
@@ -498,7 +498,9 @@ export default function MainLayout() {
               </ol>
             </nav>
           )}
-          <Outlet />
+          <div key={pathname} className="page-enter">
+            <Outlet />
+          </div>
         </main>
         <ChangePasswordModal open={passwordOpen} onClose={() => setPasswordOpen(false)} />
       </div>

@@ -41,6 +41,7 @@ import {
   Users,
   Wrench,
   X,
+  Building2,
   ClipboardPen,
   ShieldAlert,
   LifeBuoy,
@@ -145,6 +146,7 @@ export const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
       { to: '/pedidos/seccion', label: 'Pedidos por sección', icon: ClipboardPen, visible: p.viewSectionOrders },
       { to: '/suppliers', label: 'Proveedores', icon: Truck, visible: p.viewSuppliers },
       { to: '/facturas', label: 'Facturas recibidas', icon: ReceiptText, visible: p.viewOrders },
+      { to: '/pedidos-sedes', label: 'Pedidos sedes', icon: Building2, visible: p.viewSiteOrders },
     ],
   },
   {

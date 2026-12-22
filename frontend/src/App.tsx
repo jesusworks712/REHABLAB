@@ -62,6 +62,9 @@ import TemperaturasPage from '@/pages/bodega/TemperaturasPage';
 import UsersPage from '@/pages/UsersPage';
 import SectionOrdersPage from '@/pages/SectionOrdersPage';
 import SectionOrderDetailPage from '@/pages/SectionOrderDetailPage';
+import SiteOrderListPage from '@/pages/SiteOrderListPage';
+import SiteOrderFormPage from '@/pages/SiteOrderFormPage';
+import SiteOrderDetailPage from '@/pages/SiteOrderDetailPage';
 import VigilancePage from '@/pages/VigilancePage';
 import SoportePage from '@/pages/SoportePage';
 import { PageSkeleton } from '@/components/ui/Skeleton';
@@ -94,7 +97,8 @@ function NotFound() {
 }
 
 /** Abreviatura: página visible solo para los roles que cumplen `check`. */
-const only = (check: (typeof permissions)[keyof typeof permissions], page: ReactNode) => <RequireRole allowed={check}>{page}</RequireRole>;
+const only = (check: Check, page: ReactNode) => <RequireRole allowed={check}>{page}</RequireRole>;
+type Check = (role: import('@/types').UserRole | undefined) => boolean;
 
 export default function App() {
   const { isAuthenticated } = useAuth();
@@ -172,6 +176,9 @@ export default function App() {
           <Route path="admin/audit" element={only(p.viewAudit, <AuditLogPage />)} />
           <Route path="pedidos/seccion" element={only(p.viewSectionOrders, <SectionOrdersPage />)} />
           <Route path="pedidos/seccion/:id" element={only(p.viewSectionOrders, <SectionOrderDetailPage />)} />
+          <Route path="pedidos-sedes" element={only(p.viewSiteOrders, <SiteOrderListPage />)} />
+          <Route path="pedidos-sedes/nuevo" element={only(p.editSiteOrders, <SiteOrderFormPage />)} />
+          <Route path="pedidos-sedes/:id" element={only(p.viewSiteOrders, <SiteOrderDetailPage />)} />
           <Route path="reactivovigilancia" element={only(p.viewVigilance, <VigilancePage />)} />
           <Route path="soporte" element={<SoportePage />} />
           <Route path="*" element={<NotFound />} />

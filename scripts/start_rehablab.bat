@@ -177,7 +177,13 @@ if errorlevel 1 (
 call :ok "Backend respondiendo en http://127.0.0.1:%API_PORT%/health"
 
 call :info "Iniciando el frontend en el puerto %WEB_PORT%..."
-start "%WEB_TITLE%" /D "%ROOT%\frontend" cmd /k "npm run dev -- --host 0.0.0.0 --port %WEB_PORT% --strictPort"
+if exist "%ROOT%\frontend\dist\index.html" (
+  call :ok "Usando el build compilado (frontend\dist)"
+  start "%WEB_TITLE%" /D "%ROOT%\frontend" cmd /k "npx vite preview --host 0.0.0.0 --port %WEB_PORT% --strictPort"
+) else (
+  call :info "Sin build compilado; usando el servidor de desarrollo"
+  start "%WEB_TITLE%" /D "%ROOT%\frontend" cmd /k "npm run dev -- --host 0.0.0.0 --port %WEB_PORT% --strictPort"
+)
 ping -n 6 127.0.0.1 >nul
 call :wait_http "http://127.0.0.1:%WEB_PORT%/" 25
 if errorlevel 1 (

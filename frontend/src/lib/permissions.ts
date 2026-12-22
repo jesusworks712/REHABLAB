@@ -90,6 +90,13 @@ export const permissions = {
   createSectionOrder: can('admin', 'coordinador', 'bacteriologo'),
   reviewSectionOrder: can('admin', 'coordinador', 'auxiliar'),
   consolidateSectionOrder: can('admin', 'coordinador', 'estadistica'),
+  // Pedidos a sedes (migración 033): Jair (auxiliar) arma los pedidos; los ve coordinación
+  siteOrders: {
+    view: can('admin', 'coordinador', 'auxiliar', 'compras', 'gerencia', 'auditor'),
+    edit: can('admin', 'coordinador', 'auxiliar'),
+  },
+  viewSiteOrders: can('admin', 'coordinador', 'auxiliar', 'compras', 'gerencia', 'auditor'),
+  editSiteOrders: can('admin', 'coordinador', 'auxiliar'),
   // Reactivovigilancia (migración 016)
   viewVigilance: can('admin', 'coordinador', 'bacteriologo', 'auxiliar', 'gerencia', 'auditor'),
   registerVigilance: can('admin', 'coordinador', 'bacteriologo', 'auxiliar'),

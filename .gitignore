@@ -67,3 +67,7 @@ docs/credenciales_pruebas_dev.md
 # Archivos reales del laboratorio (precios, facturas, proveedores): nunca subir
 datos_referencia/
 docs/credenciales_usuarios_lab.md
+
+# Reference data and uploads
+datosdereferencia/
+backend/uploads/

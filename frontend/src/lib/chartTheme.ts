@@ -19,7 +19,7 @@ export const CHART = {
   /** Fondo del cursor al pasar sobre una barra */
   cursor: '#f0f2f5',
   /** Serie única (tendencia, stock por sección): azul de acción */
-  series: '#338dfc',
+  series: '#1a73e8',
   /** Ganancia / margen positivo */
   gain: '#1a7ae8',
   /** Pérdida / margen negativo: rojo de estado */

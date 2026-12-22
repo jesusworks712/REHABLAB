@@ -16,8 +16,8 @@ export default {
         },
         // Azul brillante de acción: botones principales, enlaces, ítem activo
         accent: {
-          DEFAULT: '#338dfc',
-          hover: '#1a7ae8',
+          DEFAULT: '#1a73e8',
+          hover: '#1560bd',
         },
         ink: '#1a1a2e', // texto principal
         muted: '#6b7280', // texto secundario
@@ -29,7 +29,7 @@ export default {
           200: '#bcdfff',
           300: '#8ecbff',
           400: '#59aeff',
-          500: '#338dfc',
+          500: '#1a73e8',
           600: '#1a7ae8',
           700: '#1558de',
           800: '#1847b4',
@@ -104,12 +104,24 @@ export default {
       keyframes: {
         'fade-in': { from: { opacity: '0' }, to: { opacity: '1' } },
         'slide-up': { from: { opacity: '0', transform: 'translateY(8px) scale(0.98)' }, to: { opacity: '1', transform: 'none' } },
+        'slide-down': { from: { opacity: '0', transform: 'translateY(-6px)' }, to: { opacity: '1', transform: 'none' } },
+        'scale-in': { from: { opacity: '0', transform: 'scale(0.95)' }, to: { opacity: '1', transform: 'scale(1)' } },
+        'pulse-ring': {
+          '0%': { transform: 'scale(1)', opacity: '1' },
+          '50%': { transform: 'scale(1.15)', opacity: '0.7' },
+          '100%': { transform: 'scale(1)', opacity: '1' },
+        },
         shimmer: { from: { backgroundPosition: '200% 0' }, to: { backgroundPosition: '-200% 0' } },
+        'count-up': { from: { opacity: '0', transform: 'translateY(4px)' }, to: { opacity: '1', transform: 'none' } },
       },
       animation: {
         'fade-in': 'fade-in 180ms cubic-bezier(0.23, 1, 0.32, 1)',
         'slide-up': 'slide-up 220ms cubic-bezier(0.23, 1, 0.32, 1)',
+        'slide-down': 'slide-down 200ms cubic-bezier(0.23, 1, 0.32, 1)',
+        'scale-in': 'scale-in 200ms cubic-bezier(0.23, 1, 0.32, 1)',
+        'pulse-ring': 'pulse-ring 2s ease-in-out infinite',
         shimmer: 'shimmer 1.6s linear infinite',
+        'count-up': 'count-up 300ms cubic-bezier(0.23, 1, 0.32, 1)',
       },
     },
   },
