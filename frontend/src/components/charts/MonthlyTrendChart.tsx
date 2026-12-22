@@ -9,28 +9,31 @@ type Metric = 'exams' | 'margin';
 
 const LINE = CHART.series; // accent — una sola serie, sin leyenda
 
-function makeTooltip(metric: Metric) {
-  return function ChartTooltip({ active, payload }: TooltipProps<number, string>) {
-    if (!active || !payload?.length) return null;
-    const p = payload[0].payload as MonthPoint;
-    return (
-      <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm shadow-md">
-        <p className="font-medium capitalize text-slate-900">{formatMonth(p.month)}</p>
-        {metric === 'exams' ? (
-          <p className="tabular-nums text-slate-800">{formatNumber(p.exams)} exámenes</p>
-        ) : (
-          <>
-            <p className={`tabular-nums ${p.margin < 0 ? 'text-danger-700' : 'text-slate-800'}`}>
-              Margen {formatCOP(p.margin)} {p.margin_percentage != null && `(${formatNumber(p.margin_percentage)}%)`}
-            </p>
-            <p className="text-xs text-slate-500">
-              {p.exams} exámenes · ingreso {formatCOP(p.revenue)}
-            </p>
-          </>
-        )}
-      </div>
-    );
-  };
+function ExamTooltip({ active, payload }: TooltipProps<number, string>) {
+  if (!active || !payload?.length) return null;
+  const p = payload[0].payload as MonthPoint;
+  return (
+    <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm shadow-md">
+      <p className="font-medium capitalize text-slate-900">{formatMonth(p.month)}</p>
+      <p className="tabular-nums text-slate-800">{formatNumber(p.exams)} exámenes</p>
+    </div>
+  );
+}
+
+function MarginTooltip({ active, payload }: TooltipProps<number, string>) {
+  if (!active || !payload?.length) return null;
+  const p = payload[0].payload as MonthPoint;
+  return (
+    <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm shadow-md">
+      <p className="font-medium capitalize text-slate-900">{formatMonth(p.month)}</p>
+      <p className={`tabular-nums ${p.margin < 0 ? 'text-danger-700' : 'text-slate-800'}`}>
+        Margen {formatCOP(p.margin)} {p.margin_percentage != null && `(${formatNumber(p.margin_percentage)}%)`}
+      </p>
+      <p className="text-xs text-slate-500">
+        {p.exams} exámenes · ingreso {formatCOP(p.revenue)}
+      </p>
+    </div>
+  );
 }
 
 export function MonthlyTrendTable({ data, metric }: { data: MonthPoint[]; metric: Metric }) {
@@ -70,7 +73,7 @@ export function MonthlyTrendTable({ data, metric }: { data: MonthPoint[]; metric
 
 /** Evolución mensual: cantidad de exámenes o margen en pesos. */
 export default function MonthlyTrendChart({ data, metric }: { data: MonthPoint[]; metric: Metric }) {
-  const ChartTooltip = makeTooltip(metric);
+  const ChartTooltip = metric === 'exams' ? ExamTooltip : MarginTooltip;
   const hasNegative = metric === 'margin' && data.some((p) => p.margin < 0);
   return (
     <div className="h-64" role="img" aria-label={metric === 'exams' ? 'Exámenes por mes' : 'Margen por mes'}>

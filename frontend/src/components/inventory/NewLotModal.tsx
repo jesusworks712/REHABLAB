@@ -71,6 +71,7 @@ export default function NewLotModal({ open, onClose }: Props) {
     const fridge = product.requires_refrigeration ? warehouses.find((w) => w.temperature_controlled) : undefined;
     setValues({ ...EMPTY, warehouse_id: fridge ? String(fridge.id) : '' });
     setErrors({});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [product]);
 
   const filtered = useMemo(() => {

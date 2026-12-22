@@ -19,7 +19,7 @@ export default function SearchInput({
 }: SearchInputProps) {
   const [text, setText] = useState(value);
   const onChangeRef = useRef(onChange);
-  onChangeRef.current = onChange;
+  useEffect(() => { onChangeRef.current = onChange; }, [onChange]);
 
   // Sincronizar si el valor externo cambia (p. ej. al limpiar filtros)
   useEffect(() => setText(value), [value]);

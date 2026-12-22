@@ -167,7 +167,6 @@ export default function PhysicalCountsPage() {
           align: 'right' as const,
           render: (c: PhysicalCountListItem) =>
             c.status === 'en_proceso' ? (
-              // eslint-disable-next-line jsx-a11y/click-events-have-key-events
               <span onClick={stopPropagation} role="presentation">
                 <button
                   type="button"

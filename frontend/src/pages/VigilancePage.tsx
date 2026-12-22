@@ -67,6 +67,7 @@ function NuevoEventoModal({ open, onClose }: { open: boolean; onClose: () => voi
       setForm({ event_date: today, event_kind: 'incidente', severity: 'no_serio', affected_results: false });
       setErr(null);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   const create = useMutation({

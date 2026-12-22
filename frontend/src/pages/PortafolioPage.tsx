@@ -105,7 +105,6 @@ export default function PortafolioPage() {
   };
 
   const d = data.data;
-  let lastSection: string | null | undefined;
   return (
     <div className="space-y-6">
       <PageHeader
@@ -169,9 +168,8 @@ export default function PortafolioPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map((r) => {
-                    const header = r.section !== lastSection;
-                    lastSection = r.section;
+                  {rows.map((r, ri) => {
+                    const header = ri === 0 || r.section !== rows[ri - 1].section;
                     return (
                       <FragmentRow key={r.procedure_id} header={header ? r.section ?? 'Sin sección' : null} span={d.months.length + 7}>
                         <tr className="border-t border-slate-100 hover:bg-slate-50">

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { Bell, CalendarDays, ChevronRight, HelpCircle, Lock, Menu } from 'lucide-react';
@@ -498,9 +498,11 @@ export default function MainLayout() {
               </ol>
             </nav>
           )}
-          <div key={pathname} className="page-enter">
-            <Outlet />
-          </div>
+          <Suspense fallback={<div className="flex items-center justify-center py-20"><div className="h-8 w-8 animate-spin rounded-full border-4 border-slate-200 border-t-accent" /></div>}>
+            <div key={pathname} className="page-enter">
+              <Outlet />
+            </div>
+          </Suspense>
         </main>
         <ChangePasswordModal open={passwordOpen} onClose={() => setPasswordOpen(false)} />
       </div>

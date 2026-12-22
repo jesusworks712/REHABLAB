@@ -1,4 +1,4 @@
-import { Suspense, lazy } from 'react';
+import { lazy } from 'react';
 import type { ReactNode } from 'react';
 import { Link, Navigate, Route, Routes, useParams } from 'react-router-dom';
 
@@ -7,69 +7,71 @@ import RequireRole from '@/components/auth/RequireRole';
 import MainLayout from '@/components/ui/MainLayout';
 import { useAuth } from '@/hooks/useAuth';
 import { homePath, permissions } from '@/lib/permissions';
-import AlertsPage from '@/pages/AlertsPage';
-import AuditLogPage from '@/pages/AuditLogPage';
-import BulkImportPage from '@/pages/BulkImportPage';
-import ContractDetailPage from '@/pages/ContractDetailPage';
-import ContractFormPage from '@/pages/ContractFormPage';
-import ContractListPage from '@/pages/ContractListPage';
-import CostingPage from '@/pages/CostingPage';
 import DashboardPage from '@/pages/DashboardPage';
-import EquipmentPage from '@/pages/EquipmentPage';
-import ExamHistoryPage from '@/pages/ExamHistoryPage';
-import ExamRegistrationPage from '@/pages/ExamRegistrationPage';
-import InventoryMovementsPage from '@/pages/InventoryMovementsPage';
-import KardexOverviewPage from '@/pages/KardexOverviewPage';
 import LoginPage from '@/pages/LoginPage';
-import LotListPage from '@/pages/LotListPage';
-import MyKardexPage from '@/pages/MyKardexPage';
-import OverheadCostsPage from '@/pages/OverheadCostsPage';
-import PeriodsPage from '@/pages/PeriodsPage';
-import ProcedureDetailPage from '@/pages/ProcedureDetailPage';
-import RecipeEditorPage from '@/pages/RecipeEditorPage';
-import ProcedureFormPage from '@/pages/ProcedureFormPage';
-import ProcedureListPage from '@/pages/ProcedureListPage';
-import ProductDetailPage from '@/pages/ProductDetailPage';
-import ProductFormPage from '@/pages/ProductFormPage';
 import ProductListPage from '@/pages/ProductListPage';
-import ProductionImportPage from '@/pages/ProductionImportPage';
-import ProductionSummaryPage from '@/pages/ProductionSummaryPage';
-import PurchaseOrderApprovalPage from '@/pages/PurchaseOrderApprovalPage';
-import PurchaseOrderDetailPage from '@/pages/PurchaseOrderDetailPage';
-import PurchaseOrderFormPage from '@/pages/PurchaseOrderFormPage';
-import PurchaseOrderListPage from '@/pages/PurchaseOrderListPage';
-import ReconciliationPage from '@/pages/ReconciliationPage';
-import ReportsPage from '@/pages/ReportsPage';
-import SettingsPage from '@/pages/SettingsPage';
-import StatisticsPage from '@/pages/StatisticsPage';
-import EnterpriseCupsPage from '@/pages/EnterpriseCupsPage';
-import EnterpriseImportPage from '@/pages/EnterpriseImportPage';
-import PortafolioPage from '@/pages/PortafolioPage';
-import PurchasePlanPage from '@/pages/PurchasePlanPage';
-import SupplierDetailPage from '@/pages/SupplierDetailPage';
-import SupplierFormPage from '@/pages/SupplierFormPage';
-import SupplierIncidentsPage from '@/pages/SupplierIncidentsPage';
-import SupplierListPage from '@/pages/SupplierListPage';
-import TransferPage from '@/pages/TransferPage';
-import PhysicalCountsPage from '@/pages/PhysicalCountsPage';
-import PhysicalCountDetailPage from '@/pages/PhysicalCountDetailPage';
-import AvisosPage from '@/pages/bodega/AvisosPage';
-import SolicitudesPage from '@/pages/bodega/SolicitudesPage';
-import FacturasPage from '@/pages/bodega/FacturasPage';
-import KardexBodegaPage from '@/pages/bodega/KardexBodegaPage';
-import SemaforoPage from '@/pages/bodega/SemaforoPage';
-import TemperaturasPage from '@/pages/bodega/TemperaturasPage';
-import UsersPage from '@/pages/UsersPage';
-import SectionOrdersPage from '@/pages/SectionOrdersPage';
-import SectionOrderDetailPage from '@/pages/SectionOrderDetailPage';
-import SiteOrderListPage from '@/pages/SiteOrderListPage';
-import SiteOrderFormPage from '@/pages/SiteOrderFormPage';
-import SiteOrderDetailPage from '@/pages/SiteOrderDetailPage';
-import VigilancePage from '@/pages/VigilancePage';
-import SoportePage from '@/pages/SoportePage';
-import { PageSkeleton } from '@/components/ui/Skeleton';
 
-// El mapa trae React Flow y dagre: se carga solo al abrir la página
+
+// Code splitting: cada página se carga solo cuando el usuario la visita.
+// Las tres de arriba (Dashboard, Login, Productos) van eager porque son las
+// más frecuentes y la carga inicial no aumenta mucho.
+const AlertsPage = lazy(() => import('@/pages/AlertsPage'));
+const AuditLogPage = lazy(() => import('@/pages/AuditLogPage'));
+const BulkImportPage = lazy(() => import('@/pages/BulkImportPage'));
+const ContractDetailPage = lazy(() => import('@/pages/ContractDetailPage'));
+const ContractFormPage = lazy(() => import('@/pages/ContractFormPage'));
+const ContractListPage = lazy(() => import('@/pages/ContractListPage'));
+const CostingPage = lazy(() => import('@/pages/CostingPage'));
+const EquipmentPage = lazy(() => import('@/pages/EquipmentPage'));
+const ExamHistoryPage = lazy(() => import('@/pages/ExamHistoryPage'));
+const ExamRegistrationPage = lazy(() => import('@/pages/ExamRegistrationPage'));
+const InventoryMovementsPage = lazy(() => import('@/pages/InventoryMovementsPage'));
+const KardexOverviewPage = lazy(() => import('@/pages/KardexOverviewPage'));
+const LotListPage = lazy(() => import('@/pages/LotListPage'));
+const MyKardexPage = lazy(() => import('@/pages/MyKardexPage'));
+const OverheadCostsPage = lazy(() => import('@/pages/OverheadCostsPage'));
+const PeriodsPage = lazy(() => import('@/pages/PeriodsPage'));
+const ProcedureDetailPage = lazy(() => import('@/pages/ProcedureDetailPage'));
+const RecipeEditorPage = lazy(() => import('@/pages/RecipeEditorPage'));
+const ProcedureFormPage = lazy(() => import('@/pages/ProcedureFormPage'));
+const ProcedureListPage = lazy(() => import('@/pages/ProcedureListPage'));
+const ProductDetailPage = lazy(() => import('@/pages/ProductDetailPage'));
+const ProductFormPage = lazy(() => import('@/pages/ProductFormPage'));
+const ProductionImportPage = lazy(() => import('@/pages/ProductionImportPage'));
+const ProductionSummaryPage = lazy(() => import('@/pages/ProductionSummaryPage'));
+const PurchaseOrderApprovalPage = lazy(() => import('@/pages/PurchaseOrderApprovalPage'));
+const PurchaseOrderDetailPage = lazy(() => import('@/pages/PurchaseOrderDetailPage'));
+const PurchaseOrderFormPage = lazy(() => import('@/pages/PurchaseOrderFormPage'));
+const PurchaseOrderListPage = lazy(() => import('@/pages/PurchaseOrderListPage'));
+const ReconciliationPage = lazy(() => import('@/pages/ReconciliationPage'));
+const ReportsPage = lazy(() => import('@/pages/ReportsPage'));
+const SettingsPage = lazy(() => import('@/pages/SettingsPage'));
+const StatisticsPage = lazy(() => import('@/pages/StatisticsPage'));
+const EnterpriseCupsPage = lazy(() => import('@/pages/EnterpriseCupsPage'));
+const EnterpriseImportPage = lazy(() => import('@/pages/EnterpriseImportPage'));
+const PortafolioPage = lazy(() => import('@/pages/PortafolioPage'));
+const PurchasePlanPage = lazy(() => import('@/pages/PurchasePlanPage'));
+const SupplierDetailPage = lazy(() => import('@/pages/SupplierDetailPage'));
+const SupplierFormPage = lazy(() => import('@/pages/SupplierFormPage'));
+const SupplierIncidentsPage = lazy(() => import('@/pages/SupplierIncidentsPage'));
+const SupplierListPage = lazy(() => import('@/pages/SupplierListPage'));
+const TransferPage = lazy(() => import('@/pages/TransferPage'));
+const PhysicalCountsPage = lazy(() => import('@/pages/PhysicalCountsPage'));
+const PhysicalCountDetailPage = lazy(() => import('@/pages/PhysicalCountDetailPage'));
+const AvisosPage = lazy(() => import('@/pages/bodega/AvisosPage'));
+const SolicitudesPage = lazy(() => import('@/pages/bodega/SolicitudesPage'));
+const FacturasPage = lazy(() => import('@/pages/bodega/FacturasPage'));
+const KardexBodegaPage = lazy(() => import('@/pages/bodega/KardexBodegaPage'));
+const SemaforoPage = lazy(() => import('@/pages/bodega/SemaforoPage'));
+const TemperaturasPage = lazy(() => import('@/pages/bodega/TemperaturasPage'));
+const UsersPage = lazy(() => import('@/pages/UsersPage'));
+const SectionOrdersPage = lazy(() => import('@/pages/SectionOrdersPage'));
+const SectionOrderDetailPage = lazy(() => import('@/pages/SectionOrderDetailPage'));
+const SiteOrderListPage = lazy(() => import('@/pages/SiteOrderListPage'));
+const SiteOrderFormPage = lazy(() => import('@/pages/SiteOrderFormPage'));
+const SiteOrderDetailPage = lazy(() => import('@/pages/SiteOrderDetailPage'));
+const VigilancePage = lazy(() => import('@/pages/VigilancePage'));
+const SoportePage = lazy(() => import('@/pages/SoportePage'));
 const MapaPage = lazy(() => import('@/pages/mapa/MapaPage'));
 
 /** Inicio: dashboard para quien lo ve; los demás van a su página principal. */
@@ -118,12 +120,7 @@ export default function App() {
           <Route path="alertas" element={only(p.viewInventory, <AlertsPage />)} />
           <Route path="inventario/lotes" element={only(p.viewInventory, <LotListPage />)} />
           <Route path="inventario/traslados" element={only(p.transfers, <TransferPage />)} />
-          <Route path="mapa" element={only(
-                p.viewMap,
-                <Suspense fallback={<PageSkeleton label="Cargando mapa…" />}>
-                  <MapaPage />
-                </Suspense>,
-              )} />
+          <Route path="mapa" element={only(p.viewMap, <MapaPage />)} />
           <Route path="inventario/conteos" element={only(p.viewInventory, <PhysicalCountsPage />)} />
           <Route path="inventario/conteos/:id" element={only(p.viewInventory, <PhysicalCountDetailPage />)} />
           <Route path="avisos" element={only(p.viewNotices, <AvisosPage />)} />

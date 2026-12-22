@@ -24,8 +24,8 @@ export default function Modal({ open, onClose, title, description, children, foo
   // Refs para que el efecto solo corra al abrir/cerrar (no en cada render del padre)
   const onCloseRef = useRef(onClose);
   const busyRef = useRef(busy);
-  onCloseRef.current = onClose;
-  busyRef.current = busy;
+  useEffect(() => { onCloseRef.current = onClose; }, [onClose]);
+  useEffect(() => { busyRef.current = busy; }, [busy]);
 
   useEffect(() => {
     if (!open) return;

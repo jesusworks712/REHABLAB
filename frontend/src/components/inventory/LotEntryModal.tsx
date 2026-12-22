@@ -59,6 +59,7 @@ export default function LotEntryModal({ open, onClose, product }: LotEntryModalP
       setErrors({});
     }
     // Solo al abrir el modal (no al recargar la lista de bodegas)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   const set = (field: Field) => (value: string) => {
