@@ -2,7 +2,7 @@
 
 **Sistema integral de gestion para Rehabilitar Laboratorio Clinico S.A.S.** — Popayan, Cauca, Colombia.
 
-RehabLab complementa el sistema operativo SKYLAB con capacidades de costeo por procedimiento, analisis de rentabilidad por contrato, gestion de proveedores, control de inventario inteligente y reportes gerenciales.
+RehabLab ofrece costeo por procedimiento, analisis de rentabilidad por contrato, gestion de proveedores, control de inventario inteligente y reportes gerenciales.
 
 ---
 
@@ -38,7 +38,7 @@ RehabLab complementa el sistema operativo SKYLAB con capacidades de costeo por p
 
 ### Gestion de proveedores y compras
 - Calificacion automatica de proveedores (ultimos 12 meses)
-- Incidentes de calidad/oportunidad con catalogo SKYLAB (15 codigos PROV)
+- Incidentes de calidad/oportunidad con catalogo oficial de 15 codigos PROV
 - Evidencia fotografica adjunta a incidentes (JPG, PNG, WEBP, PDF)
 - Pedidos de compra con flujo de aprobacion (borrador, pendiente, aprobado, enviado, recibido)
 - Pedido sugerido automatico basado en estadistica de consumo
@@ -302,20 +302,6 @@ El laboratorio opera bajo los estandares de habilitacion del Ministerio de Salud
 - Control de lotes y vencimientos (INVIMA)
 - Registro de examenes con procedimientos CUPS
 - Auditoria de acciones para inspeccion
-
----
-
-## Relacion con SKYLAB
-
-RehabLab **no reemplaza** SKYLAB (skylab.colsanitas.com). Lo complementa con:
-
-- Costeo por procedimiento (SKYLAB no lo hace)
-- Analisis de rentabilidad por contrato/EPS
-- Reportes gerenciales avanzados
-- Alertas inteligentes de abastecimiento
-- Mapa de flujos operativos
-
-El campo `skylab_code` en productos y el catalogo de incidentes SKYLAB permiten la referencia cruzada entre ambos sistemas.
 
 ---
 

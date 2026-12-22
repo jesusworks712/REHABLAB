@@ -2,7 +2,9 @@
 
 ## Contexto del proyecto
 
-Sistema para **Rehabilitar Laboratorio Clínico S.A.S.** en Popayán, Cauca, Colombia. El laboratorio ya usa SKYLAB (skylab.colsanitas.com) para inventario operativo. RehabLab complementa SKYLAB con lo que este no hace: costeo por procedimiento, análisis de rentabilidad por contrato y reportes gerenciales.
+Sistema para **Rehabilitar Laboratorio Clínico S.A.S.** en Popayán, Cauca, Colombia. RehabLab cubre inventario por lotes, costeo por procedimiento, análisis de rentabilidad por contrato y reportes gerenciales.
+
+**Regla de nombre:** la palabra SKYLAB NUNCA va en textos visibles (pantallas, mensajes, reportes, PDF, documentos para el cliente ni documentación). Los nombres técnicos heredados se conservan: columna `skylab_code` (en pantalla «Código referencia»), archivo `008_skylab_incident_types.sql` y componente `SkylabTypeFields.tsx`.
 
 **Nombre:** el nombre visible es **RehabLab** (antes VitaLab). Los nombres técnicos NO cambian: base `vitalab_db`, usuario `vitalab`, carpeta `vitalab/`, claves internas (`vitalab_token`, etc.). En Excel el encabezado es `APP_NAME` de `app/utils/excel.py` + el `lab_name` de `system_config`.
 
@@ -58,7 +60,7 @@ vitalab/
 
 ## Base de datos — tablas principales
 
-- **products**: catálogo de reactivos e insumos (con código SKYLAB, registro INVIMA, sección del lab)
+- **products**: catálogo de reactivos e insumos (con código de referencia `skylab_code`, registro INVIMA, sección del lab)
 - **lots**: lotes con precio, vencimiento, proveedor. Se descartan con FEFO (First Expired, First Out)
 - **inventory_movements**: cada entrada y salida — corazón de la trazabilidad
 - **procedures**: exámenes identificados por código CUPS colombiano
@@ -72,8 +74,8 @@ vitalab/
 - **audit_log**: log de todas las acciones, con IP, navegador, `user_email` y `description` (texto legible en español, búsqueda de texto completo con índice GIN `spanish`)
 - **suppliers**: proveedores (id INT, `code` PROV-001…, `business_name` = empresa, `contact_name`, NIT, tiempo de entrega)
 - **supplier_products**: catálogo del proveedor (producto, precio, referencia; un pedido solo admite productos de este catálogo)
-- **supplier_incidents**: incidentes de calidad/entrega (opcional `lot_id`, `order_id`), resolución; alimentan la calificación. Migración 007: `evidence`, `corrective_action`, `due_date`, `responsible`. Migración 008: `incident_type_id` → `incident_types` (obligatorio en los nuevos); la columna antigua `incident_type` se conserva y en los nuevos guarda la categoría en minúscula (`oportunidad`, `calidad`). Los incidentes antiguos se enlazaron con su código solo si la correspondencia era clara; los demás salen como "Sin código SKYLAB"
-- **incident_types** (008, modelo `IncidentType` en `lab.py`): catálogo oficial de SKYLAB, 15 códigos PROV0000–PROV8012 con categoría (Oportunidad, Calidad, Ninguno), sub criterio y observaciones. PROV0000 ("No presenta incidentes") no se puede registrar como incidente
+- **supplier_incidents**: incidentes de calidad/entrega (opcional `lot_id`, `order_id`), resolución; alimentan la calificación. Migración 007: `evidence`, `corrective_action`, `due_date`, `responsible`. Migración 008: `incident_type_id` → `incident_types` (obligatorio en los nuevos); la columna antigua `incident_type` se conserva y en los nuevos guarda la categoría en minúscula (`oportunidad`, `calidad`). Los incidentes antiguos se enlazaron con su código solo si la correspondencia era clara; los demás salen sin código
+- **incident_types** (008, modelo `IncidentType` en `lab.py`): catálogo oficial de tipos de incidente de proveedor, 15 códigos PROV0000–PROV8012 con categoría (Oportunidad, Calidad, Ninguno), sub criterio y observaciones. PROV0000 ("No presenta incidentes") no se puede registrar como incidente
 - **purchase_orders** / **purchase_order_items**: pedidos de compra (ENUM `order_status`: borrador, pendiente_aprobacion, aprobado, enviado, parcialmente_recibido, recibido, cancelado), número PO-AAAA-NNNN, `tax_rate`, `quantity_received`, `sent_at`/`sent_by`. `lots.purchase_order_item_id` enlaza el lote recibido
 - **system_config**: configuración; `monthly_exam_volume` = exámenes estimados por mes (reparto de indirectos)
 
@@ -117,7 +119,7 @@ reciben la petición y llaman a `app/services/`; los roles se validan con las co
 | Products | `/products` | CRUD productos (borrado lógico), secciones, `/{id}/recipes` |
 | Lots | `/lots` | Lotes en orden FEFO, entrada de lote (registra el movimiento), `POST /check-expiration` |
 | Inventory | `/inventory` | Movimientos (salida FEFO, entradas, ajustes), stock, kardex con fechas |
-| Catalogs | `/catalogs` | Unidades, bodegas, proveedores, `/incident-types` (catálogo SKYLAB agrupado por categoría) |
+| Catalogs | `/catalogs` | Unidades, bodegas, proveedores, `/incident-types` (catálogo de tipos de incidente agrupado por categoría) |
 | Procedures | `/procedures` | CRUD CUPS, receta (`/{id}/recipe`, `/recipe-items/{id}`), `/{id}/cost` |
 | Costing | `/costing` | Costos indirectos (`/overhead`), volumen mensual (`/settings`), exámenes (`/exams`, antiguo: lo usa el modal de la página de procedimiento) |
 | Procedure logs | `/procedure-logs` | Registro de exámenes: `POST /` (hasta 50), `POST /batch` (hasta 200, un registro por examen), `POST /preview`, `GET /` con filtros, `GET /{id}` con consumo por lote |
@@ -126,7 +128,7 @@ reciben la petición y llaman a `app/services/`; los roles se validan con las co
 | Alerts | `/alerts` | Listado con filtros, `/summary`, `POST /generate` (todas), resolver con notas |
 | Reports | `/reports` | Excel: `inventory`, `movements`, `profitability`, `expiring`, `costs`, `purchase-suggestions`, `exam-traceability`, `audit-log`, `exam-history`. Gerenciales (`format=json` en pantalla o `xlsx`): `production`, `eps-profitability`, `monthly-comparison` (`months=AAAA-MM` repetido), `supply-consumption` — en `management_report_service.py` |
 | Suppliers | `/suppliers` | Listado con búsqueda y calificación, detalle (productos, pedidos, incidentes, estadísticas), CRUD, `/{id}/products`, `/{id}/incidents`, `PUT /incidents/{id}` (resolver) |
-| Purchase orders | `/purchase-orders` | `POST /generate` (desde la sugerencia de pedidos), CRUD de borradores, `/{id}/submit`, `/approve`, `/reject` (vuelve a borrador con motivo), `/receive` (parcial o total; crea lotes; `incident` opcional = incidente SKYLAB asociado al pedido, en la misma transacción), `/cancel`, `/{id}/download` (Excel) |
+| Purchase orders | `/purchase-orders` | `POST /generate` (desde la sugerencia de pedidos), CRUD de borradores, `/{id}/submit`, `/approve`, `/reject` (vuelve a borrador con motivo), `/receive` (parcial o total; crea lotes; `incident` opcional = incidente asociado al pedido, en la misma transacción), `/cancel`, `/{id}/download` (Excel) |
 | Audit | `/audit` | Log con `q` (texto completo), categoría, entidad (`entity_type`+`entity_id`), acción, usuario, fechas; `/scope` (categorías del rol), `/users`, `/export` (Excel) |
 | Kardex | `/kardex` | `/my-entries` (cuadrícula del mes; `user_id` solo admin/coord; el bacteriólogo ve todos los productos de sus secciones, agrupados por `product_type`, con lotes en su poder estimados FEFO), `/export` (Excel con el formato del laboratorio AD-LAB-FOK-01, `app/utils/kardex_excel.py`), `/products`, `/products/{id}/lots`, `POST /entry`, `/entries/{id}/void`, `/bacteriologists`, `/summary/{user_id}`, `/reconciliation/{month}/{year}` (Kardex vs salidas) |
 | Periods | `/periods` | Lista (12 meses + existentes), `/current`, `/close/{y}/{m}` (solo meses terminados), `/reopen/{y}/{m}` (admin, motivo) |
@@ -146,13 +148,13 @@ reciben la petición y llaman a `app/services/`; los roles se validan con las co
 
 Páginas de Enterprise (menú Producción): `/produccion/enterprise` (importar con arrastrar y soltar + pestaña historial con detalle y anulación), `/produccion/portafolio`, `/produccion/plan-compras` ("DRA PILAR"; «Generar pedido» lleva a `/pedidos/sugerido`), `/produccion/cups` (CUPS por revisar). Cliente en `services/enterpriseApi.ts`, tipos en `types/enterprise.ts`. `vite.config.ts` acepta `REHABLAB_API_TARGET` para apuntar el proxy a otra API.
 
-Páginas de frontend con ruta propia (además del menú): `/procedimientos/:id/receta` (editor de receta en página completa; admin, coordinador; el modal `RecipeItemModal` queda como "Agregar rápido") y `/suppliers/:id/incidentes` (incidentes del proveedor con filtros y formulario en la página; admin, coordinador, compras; alias `/proveedores/:id/incidentes`). El tipo se elige del catálogo SKYLAB con `components/suppliers/SkylabTypeFields.tsx` (categoría → "PROV8000 — sub criterio"), también en el modal de incidente y en la recepción de pedidos ("¿El pedido presenta incidentes?" Sí/No, obligatoria). El Kardex muestra la cuadrícula 1–N aunque el mes no tenga registros.
+Páginas de frontend con ruta propia (además del menú): `/procedimientos/:id/receta` (editor de receta en página completa; admin, coordinador; el modal `RecipeItemModal` queda como "Agregar rápido") y `/suppliers/:id/incidentes` (incidentes del proveedor con filtros y formulario en la página; admin, coordinador, compras; alias `/proveedores/:id/incidentes`). El tipo se elige del catálogo de tipos de incidente con `components/suppliers/SkylabTypeFields.tsx` (categoría → "PROV8000 — sub criterio"), también en el modal de incidente y en la recepción de pedidos ("¿El pedido presenta incidentes?" Sí/No, obligatoria). El Kardex muestra la cuadrícula 1–N aunque el mes no tenga registros.
 
 Diseño visual (dic. 2026): paleta en `tailwind.config.js` y como variables CSS en `src/styles/index.css` (`brand` #1e3a5f sidebar/banner, `accent` #338dfc botones/activo, `canvas` #f0f2f5 fondo, `ink`/`muted`/`line`). La escala `slate` está remapeada a los grises del diseño (no usar grises nuevos). Componentes: `StatCard` (KPIs; `KPICard` lo envuelve), `StatusBadge` (Óptimo/Bajo/Crítico con la regla del stock útil), `AlertCard`, `QuickAccessCard`, `ActionMenu` (⋮), `SearchBar` (lleva a `?q=` de productos, lotes o procedimientos), `UserMenu`; `DataTable` con "Mostrando X a Y de Z", filas por página, `bare` e `initialSearch`. Sidebar 260/72 px: tableta siempre angosta, móvil como panel. Los contenedores de tablas con scroll deben ser `relative overflow-x-auto` (los `sr-only` desbordan la página si no).
 
 Pulido con skills (dic. 2026): fuente IBM Plex Sans autoalojada (`@fontsource`, el lab no tiene internet); colores de gráficas en `src/lib/chartTheme.ts` (verde/ámbar/rojo reservados para estado); carga con `Skeleton`/`SkeletonRows`/`PageSkeleton` (no spinners); `ConfirmModal` en vez de `window.confirm`; `softenCaps()` (`src/lib/text.ts`) suaviza frases en MAYÚSCULAS del backend; encabezados en tipo oración (sin `uppercase`); `focus-visible` en controles, enlace "Saltar al contenido" y `prefers-reduced-motion`. El Dashboard abre con `AttentionStrip` ("Requiere atención hoy") y `ExpiryTimeline` (vencimientos a 90 días, punto ∝ valor); el login tiene panel de marca a la izquierda.
 
-Extras: `/purchase-orders/{id}/mark-sent`, `/purchase-orders/generate-suggested` (desde la estadística), `/suppliers/{id}/incidents`, `/suppliers/{id}/purchase-history`; reportes `/reports/fpi/{y}/{m}` (incluye incidentes del mes con código SKYLAB, conteo por categoría y por código, y evaluación por proveedor con PROV0000 si no tuvo incidentes), `/cost-per-test`, `/profitability-by-contract`, `/consumption-by-section/{y}/{m}`, `/stock-valuation`, `/expiring-products`, `/audit-trail?q=` (en `lab_report_service.py`; `format=json` o `xlsx`).
+Extras: `/purchase-orders/{id}/mark-sent`, `/purchase-orders/generate-suggested` (desde la estadística), `/suppliers/{id}/incidents`, `/suppliers/{id}/purchase-history`; reportes `/reports/fpi/{y}/{m}` (incluye incidentes del mes con su código PROV, conteo por categoría y por código, y evaluación por proveedor con PROV0000 si no tuvo incidentes), `/cost-per-test`, `/profitability-by-contract`, `/consumption-by-section/{y}/{m}`, `/stock-valuation`, `/expiring-products`, `/audit-trail?q=` (en `lab_report_service.py`; `format=json` o `xlsx`).
 
 ### Roles (ENUM `user_role`)
 
@@ -287,7 +289,3 @@ DO $$ DECLARE t text; BEGIN
   END LOOP;
 END $$;
 ```
-
-## Relación con SKYLAB
-
-RehabLab NO reemplaza SKYLAB. Lo complementa. SKYLAB maneja el inventario operativo (entradas, salidas, traslados, requisiciones). RehabLab agrega la capa de inteligencia: costeo, rentabilidad, alertas inteligentes y reportes gerenciales. El campo `skylab_code` en la tabla `products` permite referencia cruzada.
