@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronRight, FileText, Loader2, Send, X } from 'lucide-react';
+import { ChevronRight, Download, FileText, Loader2, Send, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Link } from 'react-router-dom';
 
@@ -102,7 +102,19 @@ export default function KardexOverviewPage() {
   const [month, setMonth] = useState(currentMonth());
   const [year, m] = splitMonth(month);
   const [sendTo, setSendTo] = useState<Bacteriologist | null>(null);
+  const [downloadingCondensado, setDownloadingCondensado] = useState(false);
   const canSendInvoice = permissions.uploadInvoices(user?.role);
+
+  const handleDownloadCondensado = async () => {
+    setDownloadingCondensado(true);
+    try {
+      await kardexService.exportExcelCondensado(year, m);
+    } catch {
+      toast.error('No se pudo descargar el Kardex Condensado');
+    } finally {
+      setDownloadingCondensado(false);
+    }
+  };
   const bacts = useQuery({ queryKey: ['kardex', 'bacteriologists'], queryFn: async () => (await kardexService.bacteriologists()).data });
   const recon = useQuery({
     queryKey: ['kardex', 'recon', month],
@@ -151,7 +163,24 @@ export default function KardexOverviewPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Kardex por bacteriólogo" description="Supervisión del Kardex personal y comparación con las salidas registradas en el sistema." />
+      <PageHeader
+        title="Kardex por bacteriólogo"
+        description="Supervisión del Kardex personal y comparación con las salidas registradas en el sistema."
+        actions={
+          <button
+            type="button"
+            className="btn-secondary flex items-center gap-2"
+            onClick={handleDownloadCondensado}
+            disabled={downloadingCondensado}
+            title="Kardex Condensado por sección (para contabilidad)"
+          >
+            {downloadingCondensado
+              ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
+              : <Download className="h-4 w-4" aria-hidden />}
+            Kardex Condensado
+          </button>
+        }
+      />
       <MonthPicker value={month} onChange={setMonth} max={currentMonth()} />
 
       <div className="card p-4">

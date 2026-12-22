@@ -5,7 +5,7 @@ import uuid
 from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import ROLES_KARDEX, ROLES_KARDEX_LECTURA, ROLES_KARDEX_VER_TODOS, require_roles
+from app.api.deps import ROLES_KARDEX, ROLES_KARDEX_LECTURA, ROLES_KARDEX_SUPERVISION, ROLES_KARDEX_VER_TODOS, require_roles
 from app.core.database import get_db
 from app.models.user import User
 from app.schemas.lab import KardexEntryCreate, ReasonIn
@@ -35,6 +35,22 @@ async def my_entries(
     """Cuadrícula del mes (días 1–31 por reactivo) y lista de registros."""
     y, m = _mes(year, month)
     return await kardex_service.cuadricula_mensual(db, user, y, m, user_id, product_id)
+
+
+@router.get("/export-condensado")
+async def export_excel_condensado(
+    year: int | None = Query(None, ge=2000, le=2100),
+    month: int | None = Query(None, ge=1, le=12),
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(require_roles(*ROLES_KARDEX_SUPERVISION)),
+):
+    """Kardex Condensado por sección en Excel (admin, coordinador). Una hoja por sección,
+    suma de registros de todos los bacteriólogos del mes."""
+    y, m = _mes(year, month)
+    content, archivo = await kardex_service.exportar_excel_condensado(db, user, y, m)
+    return Response(content=content,
+                    media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition": f'attachment; filename="{archivo}"'})
 
 
 @router.get("/export")

@@ -66,9 +66,12 @@ export const kardexService = {
   create: (data: KardexEntryInput) => api.post<{ id: number }>('/kardex/entry', data),
   void: (id: number, reason: string) => api.post(`/kardex/entries/${id}/void`, { reason }),
   bacteriologists: () => api.get<Bacteriologist[]>('/kardex/bacteriologists'),
-  /** Excel con el formato del laboratorio (AD-LAB-FOK-01) */
+  /** Excel Kardex Específico por bacteriólogo (AD-LAB-FOK-01) */
   exportExcel: (params: { year: number; month: number; user_id?: string }) =>
     downloadFile('/kardex/export', params, `kardex_${params.year}-${String(params.month).padStart(2, '0')}.xlsx`),
+  /** Excel Kardex Condensado por sección (todos los bacteriólogos, para contabilidad) */
+  exportExcelCondensado: (year: number, month: number) =>
+    downloadFile('/kardex/export-condensado', { year, month }, `kardex_condensado_${year}-${String(month).padStart(2, '0')}.xlsx`),
   reconciliation: (year: number, month: number) => api.get<KardexRecon>(`/kardex/reconciliation/${month}/${year}`),
 };
 

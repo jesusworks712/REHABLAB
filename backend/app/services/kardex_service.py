@@ -489,3 +489,122 @@ def normalizar_archivo(texto: str) -> str:
     import unicodedata
     t = unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode().lower()
     return re.sub(r"[^a-z0-9]+", "_", t).strip("_")[:40] or "kardex"
+
+
+async def exportar_excel_condensado(db: AsyncSession, actor: User, year: int, month: int) -> tuple[bytes, str]:
+    """Kardex Condensado por sección: una hoja por sección con la suma de registros de todos
+    los bacteriólogos. Solo para admin, coordinador y gerencia."""
+    import calendar
+    from app.models.lot import Lot
+    from app.models.supplier import Supplier
+    from app.services.report_service import nombre_laboratorio
+    from app.utils.kardex_condensado_excel import construir
+
+    validar_mes(year, month)
+    dias = calendar.monthrange(year, month)[1]
+    inicio, fin = date(year, month, 1), date(year, month, dias)
+    mes_label = nombre_periodo(year, month).capitalize()
+    lab_name = await nombre_laboratorio(db)
+
+    # --- Saldos anteriores al mes por producto (todos los bacteriólogos) ---
+    firmado_prev = case((KardexEntry.entry_type == "ingreso", KardexEntry.quantity), else_=-KardexEntry.quantity)
+    q_prev = (await db.execute(
+        select(KardexEntry.product_id, func.sum(firmado_prev))
+        .where(KardexEntry.entry_date < inicio, KardexEntry.voided_at.is_(None))
+        .group_by(KardexEntry.product_id)
+    )).all()
+    saldo_ant: dict[int, float] = {pid: _num(s) for pid, s in q_prev}
+
+    # --- Movimientos del mes por producto y día ---
+    q_mes = (await db.execute(
+        select(KardexEntry.product_id, KardexEntry.entry_date, KardexEntry.entry_type,
+               func.sum(KardexEntry.quantity))
+        .where(KardexEntry.entry_date.between(inicio, fin), KardexEntry.voided_at.is_(None))
+        .group_by(KardexEntry.product_id, KardexEntry.entry_date, KardexEntry.entry_type)
+    )).all()
+    movimientos: dict[int, dict[int, dict]] = defaultdict(lambda: {d: {"ingreso": 0.0, "salida": 0.0} for d in range(1, 32)})
+    for pid, dia, tipo, qty in q_mes:
+        if tipo in ("ingreso", "salida", "devolucion"):
+            key = "salida" if tipo == "devolucion" else tipo
+            movimientos[pid][dia.day][key] += _num(qty)
+    total_ing: dict[int, float] = defaultdict(float)
+    total_sal: dict[int, float] = defaultdict(float)
+    for pid, dias_d in movimientos.items():
+        for vals in dias_d.values():
+            total_ing[pid] += vals["ingreso"]
+            total_sal[pid] += vals["salida"]
+
+    # --- Productos activos con sección ---
+    q_prods = (await db.execute(
+        select(Product.id, Product.name, Product.brand, Product.presentation,
+               Product.invima_registry, Product.risk_class, Product.product_type,
+               Product.section_id, LabSection.name.label("section"))
+        .outerjoin(LabSection, LabSection.id == Product.section_id)
+        .where(Product.is_active.is_(True))
+        .order_by(LabSection.name, Product.name)
+    )).all()
+
+    # --- Lote vigente más próximo a vencer por producto ---
+    hoy = hoy_bogota()
+    q_lotes = (await db.execute(
+        select(Lot.product_id, Lot.lot_number, Lot.expiry_date, Lot.supplier_id)
+        .where(Lot.product_id.in_([p.id for p in q_prods]),
+               Lot.status.in_(("disponible", "cuarentena")),
+               Lot.current_quantity > 0)
+        .order_by(Lot.product_id, Lot.expiry_date)
+    )).all()
+    lote_por_prod: dict[int, dict] = {}
+    for lot in q_lotes:
+        if lot.product_id not in lote_por_prod:
+            lote_por_prod[lot.product_id] = {
+                "lot_number": lot.lot_number,
+                "expiry_date": lot.expiry_date,
+                "days_to_expiry": (lot.expiry_date - hoy).days,
+                "supplier_id": lot.supplier_id,
+            }
+
+    # Proveedores
+    sup_ids = {v["supplier_id"] for v in lote_por_prod.values() if v.get("supplier_id")}
+    proveedores: dict[int, str] = {}
+    if sup_ids:
+        proveedores = dict((await db.execute(
+            select(Supplier.id, Supplier.business_name).where(Supplier.id.in_(sup_ids))
+        )).all())
+
+    # --- Agrupar por sección ---
+    por_seccion: dict[str, list[dict]] = defaultdict(list)
+    for p in q_prods:
+        sec_name = p.section or "Sin sección"
+        lot_info = lote_por_prod.get(p.id, {})
+        sup_id = lot_info.get("supplier_id")
+        s_ant = saldo_ant.get(p.id, 0.0)
+        t_ing = total_ing.get(p.id, 0.0)
+        t_sal = total_sal.get(p.id, 0.0)
+        por_seccion[sec_name].append({
+            "product_id": p.id,
+            "product_name": p.name,
+            "brand": p.brand,
+            "presentation": p.presentation,
+            "invima_registry": p.invima_registry,
+            "risk_class": p.risk_class,
+            "product_type_label": TIPOS_PRODUCTO.get(p.product_type, "Sin clasificar"),
+            "lot_number": lot_info.get("lot_number"),
+            "expiry_date": lot_info.get("expiry_date"),
+            "days_to_expiry": lot_info.get("days_to_expiry"),
+            "supplier_name": proveedores.get(sup_id) if sup_id else None,
+            "opening_balance": round(s_ant, 4),
+            "total_ingreso": round(t_ing, 4),
+            "total_salida": round(t_sal, 4),
+            "closing_balance": round(s_ant + t_ing - t_sal, 4),
+            "dias": movimientos.get(p.id, {d: {"ingreso": 0.0, "salida": 0.0} for d in range(1, 32)}),
+        })
+
+    secciones = [{"name": k, "productos": v} for k, v in sorted(por_seccion.items())]
+    content = construir(secciones, year, month, dias, lab_name, mes_label)
+    archivo = f"kardex_condensado_{year}-{month:02d}.xlsx"
+    await registrar_auditoria(
+        db, user_id=actor.id, action="export", entity_type="kardex", entity_id=None,
+        new_values={"tipo": "condensado", "mes": f"{year}-{month:02d}", "archivo": archivo},
+        description=f"{actor.full_name} descargó el Kardex Condensado de {mes_label} (Excel).",
+    )
+    return content, archivo
