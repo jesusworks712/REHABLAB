@@ -53,7 +53,7 @@ export const permissions = {
   superviseKardex: can('admin', 'coordinador', 'auxiliar'),
   // Bodega (014): solicitudes de reactivos y temperaturas (igual que deps.py)
   requestReagents: can('admin', 'coordinador', 'bacteriologo'),
-  deliverReagents: can('admin', 'coordinador', 'auxiliar', 'visor_bodega'),
+  deliverReagents: can('admin', 'coordinador', 'auxiliar'),
   viewRequests: can('admin', 'coordinador', 'auxiliar', 'bacteriologo', 'gerencia', 'auditor'),
   viewTemperatures: can('admin', 'coordinador', 'auxiliar', 'compras', 'gerencia', 'auditor', 'estadistica', 'visor_bodega'),
   recordTemperatures: can('admin', 'coordinador', 'auxiliar'),

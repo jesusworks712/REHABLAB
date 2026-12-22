@@ -174,15 +174,27 @@ RUTAS_BACTERIOLOGO = (
     "/api/v1/purchase-orders",   # bacteriólogo puede ver pedidos (GET)
 )
 
+RUTAS_VISOR_BODEGA = (
+    "/api/v1/temperatures",
+)
+
 
 async def sin_bacteriologo(request: Request, user: User = Depends(get_current_user)) -> User:
     """El bacteriólogo usa su Kardex, solicitudes, avisos, pedido de su sección, reactivovigilancia y la
-    consulta de la estadística (RUTAS_BACTERIOLOGO); el resto de módulos le responde 403."""
+    consulta de la estadística (RUTAS_BACTERIOLOGO); el visor de bodega solo ve temperaturas y el Kardex
+    de bodega; el resto de módulos les responde 403."""
     if user.role == "bacteriologo" and not (
         request.method == "GET" and request.url.path.startswith(RUTAS_BACTERIOLOGO)
     ):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Tu rol solo tiene acceso al Kardex personal",
+        )
+    if user.role == "visor_bodega" and not (
+        request.method == "GET" and request.url.path.startswith(RUTAS_VISOR_BODEGA)
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Tu rol solo tiene acceso a temperaturas y al Kardex de bodega",
         )
     return user

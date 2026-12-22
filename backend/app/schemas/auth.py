@@ -7,12 +7,12 @@ from uuid import UUID
 from datetime import datetime
 
 # Mismos valores que el ENUM user_role de database/schema.sql
-UserRole = Literal["admin", "coordinador", "auxiliar", "compras", "gerencia", "auditor", "bacteriologo", "estadistica"]
+UserRole = Literal["admin", "coordinador", "auxiliar", "compras", "gerencia", "auditor", "bacteriologo", "estadistica", "visor_bodega"]
 
 
 class UserCreate(BaseModel):
     email: EmailStr
-    password: str
+    password: str = Field(min_length=8, max_length=128)
     full_name: str
     role: UserRole = "auxiliar"
 
