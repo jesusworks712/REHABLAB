@@ -1,4 +1,4 @@
--- 007: detalle de incidentes de proveedor (formato SKYLAB: oportunidad y calidad)
+-- 007: detalle de incidentes de proveedor (categorías oportunidad y calidad)
 -- El tipo (Oportunidad / Calidad) se deriva de incident_type:
 --   Oportunidad: oportunidad_entrega, cantidad_entrega, mantenimiento_preventivo
 --   Calidad:     condiciones_transporte, calidad_insumos, calidad_lote_produccion

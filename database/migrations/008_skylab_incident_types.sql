@@ -1,8 +1,8 @@
 -- ============================================================
--- Migración 008: catálogo oficial de tipos de incidente de SKYLAB (PROV0000–PROV8012)
+-- Migración 008: catálogo oficial de tipos de incidente de proveedor (PROV0000–PROV8012)
 -- ============================================================
 -- * incident_types: catálogo con código, categoría (Oportunidad / Calidad / Ninguno), sub criterio
---   y observaciones, igual que en skylab.colsanitas.com.
+--   y observaciones, tomadas del catálogo de Colsanitas.
 -- * supplier_incidents.incident_type_id: los incidentes nuevos usan el catálogo. La columna antigua
 --   incident_type (VARCHAR) se conserva por compatibilidad y se llena con la categoría
 --   ('oportunidad', 'calidad', 'ninguno').
@@ -17,13 +17,13 @@ CREATE TABLE IF NOT EXISTS incident_types (
     id SERIAL PRIMARY KEY,
     code VARCHAR(10) NOT NULL UNIQUE,  -- PROV0000, PROV8000, etc.
     category VARCHAR(20) NOT NULL,     -- 'Oportunidad', 'Calidad', 'Ninguno'
-    sub_criterion TEXT NOT NULL,       -- Sub Criterio de SKYLAB
-    observations TEXT,                 -- Observaciones / descripción larga de SKYLAB
+    sub_criterion TEXT NOT NULL,       -- Sub criterio del catálogo
+    observations TEXT,                 -- Observaciones / descripción larga
     is_active BOOLEAN DEFAULT true,
     created_at TIMESTAMPTZ DEFAULT NOW(),
     CONSTRAINT chk_incident_types_category CHECK (category IN ('Oportunidad', 'Calidad', 'Ninguno'))
 );
-COMMENT ON TABLE incident_types IS 'Catálogo oficial de tipos de incidente de proveedor de SKYLAB (Colsanitas)';
+COMMENT ON TABLE incident_types IS 'Catálogo oficial de tipos de incidente de proveedor (Colsanitas)';
 
 INSERT INTO incident_types (code, category, sub_criterion, observations) VALUES
 ('PROV0000', 'Ninguno', 'No presenta incidentes', 'No presenta incidentes'),
@@ -45,7 +45,7 @@ ON CONFLICT (code) DO NOTHING;
 
 ALTER TABLE supplier_incidents ADD COLUMN IF NOT EXISTS incident_type_id INTEGER REFERENCES incident_types(id);
 CREATE INDEX IF NOT EXISTS idx_incidents_type ON supplier_incidents(incident_type_id);
-COMMENT ON COLUMN supplier_incidents.incident_type_id IS 'Tipo SKYLAB (incident_types). La columna incident_type queda por compatibilidad';
+COMMENT ON COLUMN supplier_incidents.incident_type_id IS 'Tipo del catálogo (incident_types). La columna incident_type queda por compatibilidad';
 
 -- La columna antigua ahora también admite la categoría del catálogo
 ALTER TABLE supplier_incidents DROP CONSTRAINT IF EXISTS chk_incident_type;
@@ -57,7 +57,7 @@ ALTER TABLE supplier_incidents ADD CONSTRAINT chk_incident_type CHECK (incident_
     'oportunidad', 'calidad', 'ninguno'
 ));
 
--- Incidentes existentes: enlazar con el código SKYLAB equivalente (solo correspondencias claras)
+-- Incidentes existentes: enlazar con el código del catálogo equivalente (solo correspondencias claras)
 UPDATE supplier_incidents si SET incident_type_id = it.id
 FROM incident_types it, (VALUES
     ('entrega_tardia', 'PROV8000'), ('oportunidad_entrega', 'PROV8000'),
