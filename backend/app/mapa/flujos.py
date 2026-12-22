@@ -24,6 +24,7 @@ ROLES: dict[str, str] = {
     "auditor": "Auditoría",
     "bacteriologo": "Bacteriólogo",
     "estadistica": "Estadística",
+    "visor_bodega": "Visor de bodega",
 }
 
 # Tipos de evento del mapa de actividad (audit_log.event_type)

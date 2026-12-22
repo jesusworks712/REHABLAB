@@ -16,6 +16,8 @@ import unicodedata
 import uuid
 from datetime import date
 
+from app.utils.dates import hoy_bogota
+
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -23,6 +25,7 @@ from app.models.inventory import InventoryMovement
 from app.models.lot import Lot
 from app.models.product import Product
 from app.models.supplier import Supplier
+from app.services.period_service import verificar_periodo_abierto
 from app.utils.kardex_jair_parser import FilaKardex, ResultadoParser
 
 # Mapeo de hoja del Kardex → product_type del catálogo
@@ -201,6 +204,7 @@ async def procesar(
         }
 
     # -- confirmar -------------------------------------------------------------
+    await verificar_periodo_abierto(db, date(anio, mes, 1), "importar Kardex de bodega")
     lot_ids_procesados: list[int] = []
     lotes_creados = 0
     lotes_actualizados = 0
@@ -321,7 +325,7 @@ async def procesar(
         lote.current_quantity = cur_qty
 
         # Ajustar estado del lote
-        hoy = date.today()
+        hoy = hoy_bogota()
         if lote.expiry_date < hoy:
             lote.status = "vencido"
         elif lote.current_quantity <= 0:

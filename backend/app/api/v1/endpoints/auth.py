@@ -1,12 +1,13 @@
 """Endpoints de autenticación."""
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import exists, select, text
 
 from app.api.deps import get_current_user, get_optional_user
 from app.core.database import get_db
+from app.core.rate_limit import check_rate_limit, record_attempt, clear_attempts
 from app.core.security import verify_password, create_access_token, hash_password
 from app.models.user import User
 from app.utils.dates import ahora_utc
@@ -18,14 +19,17 @@ router = APIRouter()
 
 @router.post("/login", response_model=TokenResponse)
 async def login(
+    request: Request,
     form_data: OAuth2PasswordRequestForm = Depends(),
     db: AsyncSession = Depends(get_db),
 ):
+    check_rate_limit(request)
+
     result = await db.execute(select(User).where(User.email == form_data.username))
     user = result.scalar_one_or_none()
 
     if not user or not verify_password(form_data.password, user.password_hash):
-        # Registrar el intento fallido. Commit explícito: get_db hace rollback al lanzarse la excepción
+        record_attempt(request)
         await registrar_auditoria(
             db, user_id=user.id if user else None, action="login_failed", entity_type="user",
             entity_id=None, new_values={"email": form_data.username},
@@ -43,6 +47,7 @@ async def login(
             detail="Usuario desactivado",
         )
 
+    clear_attempts(request)
     user.last_login = ahora_utc()
     await registrar_auditoria(db, user_id=user.id, action="login", entity_type="user", entity_id=str(user.id))
     token = create_access_token(data={"sub": str(user.id), "role": user.role})

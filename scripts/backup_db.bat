@@ -34,7 +34,7 @@ REM ============================================================================
 setlocal EnableExtensions
 
 REM --- Configuracion ----------------------------------------------------------
-set "PG_BIN=C:\Program Files\PostgreSQL\18\bin"
+set "PG_BIN=C:\Program Files\PostgreSQL\19\bin"
 set "DB_HOST=localhost"
 set "DB_PORT=5432"
 set "DB_NAME=vitalab_db"

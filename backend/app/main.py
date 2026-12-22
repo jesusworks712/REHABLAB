@@ -24,6 +24,9 @@ async def lifespan(app: FastAPI):
     """Eventos de inicio y cierre de la aplicación."""
     # Startup
     print(f"🧪 {settings.APP_NAME} v{settings.APP_VERSION} iniciando...")
+    if "CHANGE-THIS" in settings.SECRET_KEY:
+        print("⚠️  SECRET_KEY tiene el valor por defecto. Genere uno con: openssl rand -hex 32")
+        print("   y póngalo en backend/.env como SECRET_KEY=<valor>")
     # Cada paso en su propia transacción: si falla uno, los demás igual quedan guardados.
     # Si la BD no responde, la API arranca igual (POST /lots/check-expiration y /alerts/generate).
     try:

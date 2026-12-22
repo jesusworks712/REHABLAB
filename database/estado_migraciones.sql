@@ -56,7 +56,11 @@ WITH marcas(n, archivo, aplicada) AS (VALUES
   ('029', '029_support_priority.sql',
      EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'support_tickets' AND column_name = 'priority')),
   ('030', '030_section_inventory_mode.sql',
-     EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'lab_sections' AND column_name = 'inventory_mode'))
+     EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'lab_sections' AND column_name = 'inventory_mode')),
+  ('031', '031_supply_notices_factura_bacteriologo.sql',
+     EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'supply_notices_kind_check' AND pg_get_constraintdef(oid) ILIKE '%factura_bacteriologo%')),
+  ('032', '032_fefo_for_update.sql',
+     EXISTS (SELECT 1 FROM pg_proc WHERE proname = 'consume_product_fefo' AND prosrc ILIKE '%for update%'))
 )
 SELECT n AS "N.º", archivo AS "Migración", CASE WHEN aplicada THEN 'aplicada' ELSE 'FALTA' END AS "Estado"
 FROM marcas ORDER BY n;

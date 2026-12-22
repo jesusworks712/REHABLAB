@@ -48,8 +48,6 @@ class LabEquipment(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(default=ahora_utc)
     updated_at: Mapped[datetime] = mapped_column(default=ahora_utc, onupdate=ahora_utc)
-    synced_count_at: Mapped[datetime | None] = mapped_column()
-    synced_count_name: Mapped[str | None] = mapped_column(Text)
 
     section = relationship("LabSection")
     procedures = relationship("EquipmentProcedure", cascade="all, delete-orphan", back_populates="equipment")
@@ -263,8 +261,6 @@ class PhysicalCount(Base):
     closed_by: Mapped[uuid.UUID | None] = _user_fk()
     created_at: Mapped[datetime] = mapped_column(default=ahora_utc)
     updated_at: Mapped[datetime] = mapped_column(default=ahora_utc, onupdate=ahora_utc)
-    synced_count_at: Mapped[datetime | None] = mapped_column()
-    synced_count_name: Mapped[str | None] = mapped_column(Text)
 
     items: Mapped[list["PhysicalCountItem"]] = relationship(back_populates="count", order_by="PhysicalCountItem.id")
 
@@ -508,8 +504,6 @@ class ReagentVigilanceEvent(Base):
     created_by: Mapped[uuid.UUID] = _user_fk(False)
     created_at: Mapped[datetime] = mapped_column(default=ahora_utc)
     updated_at: Mapped[datetime] = mapped_column(default=ahora_utc, onupdate=ahora_utc)
-    synced_count_at: Mapped[datetime | None] = mapped_column()
-    synced_count_name: Mapped[str | None] = mapped_column(Text)
 
 
 # ---------------------------------------------------------------- Kardex digital de bodega (017)
@@ -526,4 +520,6 @@ class WarehouseKardexDraft(Base):
     updated_by: Mapped[uuid.UUID | None] = _user_fk()
     created_at: Mapped[datetime] = mapped_column(default=ahora_utc)
     updated_at: Mapped[datetime] = mapped_column(default=ahora_utc, onupdate=ahora_utc)
+    synced_count_at: Mapped[datetime | None] = mapped_column()
+    synced_count_name: Mapped[str | None] = mapped_column(Text)
 

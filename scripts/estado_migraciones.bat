@@ -10,7 +10,7 @@ REM  USO:  doble clic, o desde una consola:  scripts\estado_migraciones.bat
 REM  CONTRASENA: igual que backup_db.bat (pgpass.conf o PGPASSWORD).
 REM ============================================================================
 setlocal EnableExtensions
-set "PG_BIN=C:\Program Files\PostgreSQL\18\bin"
+set "PG_BIN=C:\Program Files\PostgreSQL\19\bin"
 set "DB_HOST=localhost"
 set "DB_PORT=5432"
 set "DB_NAME=vitalab_db"

@@ -78,6 +78,16 @@ class Report:
     filters: list[str] = field(default_factory=list)
 
 
+_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _sanitize_text(value: str) -> str:
+    """Neutraliza inyección de fórmulas en celdas de texto."""
+    if value and value[0] in _FORMULA_PREFIXES:
+        return "'" + value
+    return value
+
+
 def _excel_value(value: Any, kind: Kind) -> Any:
     """Convierte al tipo que Excel entiende; fechas-hora a hora local sin zona."""
     if value is None:
@@ -90,6 +100,8 @@ def _excel_value(value: Any, kind: Kind) -> Any:
         return float(value) / 100  # se guarda 40.0 → 40 %
     if kind in ("int", "qty", "money"):
         return float(value) if kind != "int" else int(value)
+    if isinstance(value, str):
+        return _sanitize_text(value)
     return value
 
 
@@ -122,7 +134,7 @@ class _Writer:
     def data_row(self, values: list[Any], columns: list[Col], *, fill: str | None = None, bold: bool = False,
                  top: Side | None = None) -> None:
         for i, (value, col) in enumerate(zip(values, columns), start=1):
-            cell = self.ws.cell(row=self.row, column=i, value=_excel_value(value, col.kind) if col.kind != "text" or value is not None else value)
+            cell = self.ws.cell(row=self.row, column=i, value=_excel_value(value, col.kind))
             if col.kind in FORMATS:
                 cell.number_format = FORMATS[col.kind]
                 cell.alignment = Alignment(horizontal="right", vertical="top")
