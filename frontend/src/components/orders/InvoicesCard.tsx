@@ -79,7 +79,7 @@ export default function InvoicesCard({ orderId, title = 'Facturas' }: { orderId?
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!file) return setError('Escoge el PDF o la foto de la factura');
-    if (file.size > 10 * 1024 * 1024) return setError('El archivo pesa más de 10 MB');
+    if (file.size > 20 * 1024 * 1024) return setError('El archivo pesa más de 20 MB');
     upload.mutate({ file, order_id: orderId ?? null, invoice_number: emptyToNull(numero), notes: emptyToNull(nota) });
   };
 
@@ -154,7 +154,7 @@ export default function InvoicesCard({ orderId, title = 'Facturas' }: { orderId?
               onChange={(e) => setFile(e.target.files?.[0] ?? null)}
             />
             <p className="mt-1 text-xs text-slate-500">
-              Formatos aceptados: <strong>PDF</strong>, <strong>JPG</strong>, <strong>PNG</strong>, <strong>WEBP</strong> — Máximo 10 MB
+              Formatos aceptados: <strong>PDF</strong>, <strong>JPG</strong>, <strong>PNG</strong>, <strong>WEBP</strong> — Máximo 20 MB
             </p>
           </div>
           <FormField label="Número de factura" value={numero} onChange={setNumero} placeholder="Ej.: FE-12345" />

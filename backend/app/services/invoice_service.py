@@ -22,7 +22,7 @@ from app.services.exceptions import BusinessRuleError, NotFoundError
 TIPOS = {
     "application/pdf": ".pdf", "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp",
 }
-MAX_BYTES = 10 * 1024 * 1024
+MAX_BYTES = 20 * 1024 * 1024
 
 
 def _fila(f: PurchaseInvoice, nombres: dict, pedidos: dict) -> dict:
@@ -60,7 +60,7 @@ async def subir(db: AsyncSession, *, content: bytes, file_name: str, content_typ
     if not content:
         raise BusinessRuleError("El archivo está vacío")
     if len(content) > MAX_BYTES:
-        raise BusinessRuleError("El archivo pesa más de 10 MB: tome la foto con menos resolución o suba el PDF")
+        raise BusinessRuleError("El archivo pesa más de 20 MB: tome la foto con menos resolución o suba el PDF")
     pedido = None
     if order_id:
         pedido = await db.get(PurchaseOrder, order_id)

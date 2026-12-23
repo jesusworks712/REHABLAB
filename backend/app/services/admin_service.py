@@ -20,6 +20,7 @@ from app.services.exceptions import BusinessRuleError, ConflictError, NotFoundEr
 ROLES_TXT = {
     "admin": "Administrador", "coordinador": "Coordinador(a)", "auxiliar": "Auxiliar", "compras": "Compras",
     "gerencia": "Gerencia", "auditor": "Auditor", "bacteriologo": "Bacteriólogo(a)", "estadistica": "Estadística",
+    "visor_bodega": "Visor bodega",
 }
 
 
@@ -39,7 +40,7 @@ async def _secciones(db: AsyncSession, user_ids: list[uuid.UUID]) -> dict[uuid.U
 
 
 def _user(u: User, secciones: list[dict]) -> dict:
-    return {"id": u.id, "email": u.email, "full_name": u.full_name, "role": u.role, "role_label": ROLES_TXT[u.role],
+    return {"id": u.id, "email": u.email, "full_name": u.full_name, "role": u.role, "role_label": ROLES_TXT.get(u.role, u.role),
             "is_active": u.is_active, "last_login": u.last_login, "created_at": u.created_at, "sections": secciones}
 
 

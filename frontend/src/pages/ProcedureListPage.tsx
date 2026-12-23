@@ -1,4 +1,4 @@
-import { Pencil, Plus, Zap } from 'lucide-react';
+import { AlertTriangle, Pencil, Plus, Zap } from 'lucide-react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
 import Badge from '@/components/ui/Badge';
@@ -107,6 +107,10 @@ export default function ProcedureListPage() {
     setParams(next, { replace: true });
   };
 
+  const sinReceta = (procedures.data?.data ?? []).filter((p) => p.recipe_items === 0).length;
+  const totalSinReceta = (procedures.data as (typeof procedures.data & { total_without_recipe?: number }) | undefined)?.total_without_recipe ?? sinReceta;
+  const showBanner = canEditRecipes && totalSinReceta > 0;
+
   return (
     <>
       <PageHeader
@@ -120,6 +124,21 @@ export default function ProcedureListPage() {
           )
         }
       />
+      {showBanner && (
+        <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-5 py-4">
+          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" aria-hidden />
+          <div>
+            <p className="text-sm font-semibold text-amber-900">
+              {totalSinReceta} exámenes no tienen receta de consumo
+            </p>
+            <p className="mt-1 text-sm text-amber-800">
+              Sin receta el sistema no puede calcular el costo real del examen, ni incluirlo en el plan de compras,
+              ni en la estadística de pedido, ni en la conciliación mensual.
+              Haz clic en <strong>«Crear receta»</strong> en cada examen para configurar qué insumos y cuánto usa.
+            </p>
+          </div>
+        </div>
+      )}
       <DataTable
         data={procedures.data?.data}
         columns={columns}

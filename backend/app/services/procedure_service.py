@@ -6,7 +6,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.models.procedure import Procedure
+from app.models.procedure import Procedure, ProcedureRecipe
 from app.models.product import LabSection
 from app.schemas.common import Page
 from app.schemas.costing import ProcedureDetail, ProcedureListItem, ProcedureRead, ProcedureWrite
@@ -80,7 +80,14 @@ async def listar_procedimientos(
         )
         for p in procedures
     ]
-    return Page[ProcedureListItem].build(items, total, page, per_page)
+    sin_receta = (await db.execute(
+        select(func.count(Procedure.id)).where(
+            Procedure.is_active.is_(True),
+            ~Procedure.id.in_(select(RecipeItem.procedure_id).distinct()),
+        )
+    )).scalar_one()
+    result = Page[ProcedureListItem].build(items, total, page, per_page)
+    return {**result.model_dump(), "total_without_recipe": sin_receta}
 
 
 async def obtener_procedimiento(db: AsyncSession, procedure_id: int) -> ProcedureDetail:

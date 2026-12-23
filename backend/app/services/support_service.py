@@ -65,6 +65,7 @@ def _to_summary(t: SupportTicket, creator_name: str, creator_role: str, responde
         ticket_number=t.ticket_number,
         title=t.title,
         ticket_type=t.ticket_type,
+        priority=t.priority,
         status=t.status,
         created_by_name=creator_name,
         created_by_role=creator_role,
@@ -91,6 +92,7 @@ def _to_detail(
         title=t.title,
         description=t.description,
         ticket_type=t.ticket_type,
+        priority=t.priority,
         status=t.status,
         created_by_name=creator_name,
         created_by_role=creator_role,
@@ -230,6 +232,7 @@ async def crear(db: AsyncSession, data: TicketCreate, user: User) -> TicketDetai
         title=data.title,
         description=data.description,
         ticket_type=data.ticket_type,
+        priority=data.priority,
         status="borrador",
         created_by=user.id,
     )
@@ -253,6 +256,8 @@ async def actualizar(db: AsyncSession, ticket_id: int, data: TicketUpdate, user:
         t.description = data.description
     if data.ticket_type is not None:
         t.ticket_type = data.ticket_type
+    if data.priority is not None:
+        t.priority = data.priority
     t.updated_at = ahora_utc()
     await db.flush()
     await db.refresh(t, ["attachments"])

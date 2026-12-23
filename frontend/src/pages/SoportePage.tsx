@@ -100,6 +100,7 @@ const ROLE_LABEL: Record<string, string> = {
   admin: 'Administrador', coordinador: 'Coordinador', auxiliar: 'Auxiliar',
   compras: 'Compras', gerencia: 'Gerencia', auditor: 'Auditor',
   bacteriologo: 'Bacteriólogo', estadistica: 'Estadística',
+  visor_bodega: 'Visor bodega',
 };
 
 // ---------------------------------------------------------------------------
