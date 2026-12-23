@@ -176,6 +176,7 @@ RUTAS_BACTERIOLOGO = (
 
 RUTAS_VISOR_BODEGA = (
     "/api/v1/temperatures",
+    "/api/v1/bulk/warehouse-kardex",
 )
 
 

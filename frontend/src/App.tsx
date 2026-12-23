@@ -124,10 +124,10 @@ export default function App() {
           <Route path="inventario/conteos" element={only(p.viewInventory, <PhysicalCountsPage />)} />
           <Route path="inventario/conteos/:id" element={only(p.viewInventory, <PhysicalCountDetailPage />)} />
           <Route path="avisos" element={only(p.viewNotices, <AvisosPage />)} />
-          <Route path="facturas" element={only(p.viewOrders, <FacturasPage />)} />
+          <Route path="facturas" element={only((r) => p.viewOrders(r) && r !== 'bacteriologo', <FacturasPage />)} />
           <Route path="inventario/semaforo" element={only(p.viewInventory, <SemaforoPage />)} />
           <Route path="bodega/solicitudes" element={only(p.viewRequests, <SolicitudesPage />)} />
-          <Route path="bodega/kardex" element={only(p.deliverReagents, <KardexBodegaPage />)} />
+          <Route path="bodega/kardex" element={only(p.viewWarehouseKardex, <KardexBodegaPage />)} />
           <Route path="inventario/temperaturas" element={only(p.viewTemperatures, <TemperaturasPage />)} />
           <Route path="inventario/carga-masiva" element={only(p.bulkImport, <BulkImportPage />)} />
           <Route path="kardex" element={only(p.viewKardex, <MyKardexPage />)} />
