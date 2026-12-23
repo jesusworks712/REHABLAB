@@ -162,9 +162,15 @@ async def listar(db: AsyncSession, user: User) -> list[TicketSummary]:
         stmt = stmt.where(SupportTicket.created_by == user.id)
     rows = (await db.execute(stmt)).scalars().all()
 
+    creator_ids = {t.created_by for t in rows}
+    creators: dict[uuid.UUID, User] = {}
+    if creator_ids:
+        users = (await db.execute(select(User).where(User.id.in_(creator_ids)))).scalars().all()
+        creators = {u.id: u for u in users}
+
     result = []
     for t in rows:
-        creator = await db.get(User, t.created_by)
+        creator = creators.get(t.created_by)
         name = creator.full_name if creator else "Desconocido"
         role = creator.role if creator else ""
         result.append(_to_summary(t, name, role))
